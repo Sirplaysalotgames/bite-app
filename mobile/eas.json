@@ -12,6 +12,9 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SERVER_URL": "wss://bite-server.onrender.com"
       }
     },
     "production": {
@@ -21,6 +24,9 @@
       },
       "ios": {
         "distribution": "store"
+      },
+      "env": {
+        "EXPO_PUBLIC_SERVER_URL": "wss://bite-server.onrender.com"
       }
     }
   },

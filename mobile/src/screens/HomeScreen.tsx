@@ -131,7 +131,7 @@ export function HomeScreen({
               <TextInput
                 value={urlInput}
                 onChangeText={setUrlInput}
-                placeholder="ws://192.168.1.42:3001"
+                placeholder="wss://bite-server.onrender.com"
                 placeholderTextColor={COLORS.parchmentDim}
                 autoCapitalize="none"
                 autoCorrect={false}
