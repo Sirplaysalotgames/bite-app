@@ -1,0 +1,306 @@
+import React from 'react';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ALL_CARD_IDS, CARD_DEFS, ROLE_DEFS, ROLE_TABLE } from '../cards';
+import { COLORS, FONTS } from '../theme';
+import { GameCard } from './GameCard';
+
+interface RulesModalProps {
+  visible: boolean;
+  onClose: () => void;
+}
+
+export function RulesModal({ visible, onClose }: RulesModalProps) {
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.max(insets.bottom, 16) + 14;
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.backdrop}>
+        <LinearGradient colors={['#210E19', '#12070E']} style={[styles.sheet, { paddingBottom: bottomPad }]}>
+          <View style={styles.header}>
+            <View>
+              <Text style={styles.title}>CODEX OF BITE</Text>
+              <Text style={styles.subtitle}>27 Unique Cards • 105-Card Deck • 3–10 Players</Text>
+            </View>
+            <Pressable onPress={onClose} style={styles.closeBtn}>
+              <Text style={styles.closeText}>✕</Text>
+            </Pressable>
+          </View>
+
+          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+            <View style={styles.howBox}>
+              <Text style={styles.sectionLabel}>3 PHASES EVERY ROUND</Text>
+              <Text style={styles.howBody}>
+                • <Text style={styles.gold}>1. Selection:</Text> Draw 3, keep 1, pass 2 Left. From those 2, keep 1 & discard the last.{'\n'}
+                • <Text style={styles.gold}>2. Play:</Text> Play your 2 chosen cards simultaneously on <Text style={styles.gold}>2 different players</Text> (max 1 card per player, including yourself).{'\n'}
+                • <Text style={styles.gold}>3. Reveal:</Text> Resolve Instant, Keep Up & Keep Down in order: <Text style={styles.gold}>1st → 2nd → Wounds/Bites/Heals → Stakes</Text>.
+              </Text>
+            </View>
+
+            <View style={styles.howBox}>
+              <Text style={styles.sectionLabel}>DEATH, STAKES & TURNED RULES</Text>
+              <Text style={styles.howBody}>
+                • <Text style={styles.gold}>Human:</Text> dies on <Text style={styles.gold}>3rd wound</Text>.{'\n'}
+                • <Text style={styles.gold}>Hunter:</Text> dies on <Text style={styles.gold}>4th wound</Text>.{'\n'}
+                • <Text style={styles.gold}>Vampire:</Text> dies when <Text style={styles.gold}>Staked at 3+ wounds</Text> (same-turn 3rd wound + Stake is lethal; blockable only by Mist Form!).{'\n'}
+                • <Text style={styles.gold}>Turned + Bite same round:</Text> player is Turned! <Text style={styles.gold}>Cure + Turned same round:</Text> Cure nullifies Turned.{'\n'}
+                • <Text style={styles.gold}>Turned Hunter:</Text> becomes a <Text style={styles.gold}>solo team</Text> (must kill all Humans & Vampires; takes <Text style={styles.gold}>4 wounds + Stake</Text> to kill).{'\n'}
+                • After any death, an automated <Text style={styles.gold}>Vampire Check</Text> runs.{'\n'}
+                • <Text style={styles.gold}>A game by Evan Ward • Artwork by Daniel Humble</Text>
+              </Text>
+            </View>
+
+            <Text style={styles.sectionLabel}>ALL 27 CARDS (105 TOTAL)</Text>
+            {ALL_CARD_IDS.map((id) => {
+              const def = CARD_DEFS[id];
+              return (
+                <View key={id} style={styles.cardRow}>
+                  <GameCard cardId={id} size="mini" />
+                  <View style={styles.cardMeta}>
+                    <View style={styles.cardNameRow}>
+                      <Text style={styles.cardName}>
+                        {def.name} <Text style={styles.countTag}>×{def.count}</Text>
+                      </Text>
+                      <Text style={[styles.cardBadge, { borderColor: def.accent, color: def.accent }]}>
+                        {def.timing}
+                      </Text>
+                    </View>
+                    <Text style={styles.cardDetail}>{def.detail}</Text>
+                  </View>
+                </View>
+              );
+            })}
+
+            <Text style={[styles.sectionLabel, { marginTop: 8 }]}>SECRET ROLES</Text>
+            {(['vampire', 'hunter', 'human'] as const).map((rId) => {
+              const r = ROLE_DEFS[rId];
+              return (
+                <View
+                  key={rId}
+                  style={[styles.roleRow, { backgroundColor: r.bg, borderColor: r.accent }]}
+                >
+                  <Text style={styles.roleEmoji}>{r.emoji}</Text>
+                  <View style={styles.cardMeta}>
+                    <Text style={[styles.roleName, { color: r.accent }]}>{r.name}</Text>
+                    <Text style={styles.cardDetail}>{r.goal}</Text>
+                  </View>
+                </View>
+              );
+            })}
+
+            <Text style={[styles.sectionLabel, { marginTop: 8 }]}>
+              ROLE DISTRIBUTION (3–10 PLAYERS)
+            </Text>
+            <View style={styles.tableBox}>
+              <View style={styles.tableHead}>
+                <Text style={[styles.tCell, styles.tHead]}>Players</Text>
+                <Text style={[styles.tCell, styles.tHead]}>Vampires</Text>
+                <Text style={[styles.tCell, styles.tHead]}>Hunters</Text>
+                <Text style={[styles.tCell, styles.tHead]}>Humans</Text>
+              </View>
+              {ROLE_TABLE.map((row) => (
+                <View key={row.players} style={styles.tableRow}>
+                  <Text style={[styles.tCell, styles.tBold]}>{row.players}</Text>
+                  <Text style={[styles.tCell, { color: '#F06A7E' }]}>{row.dist.vampires}</Text>
+                  <Text style={[styles.tCell, { color: COLORS.goldBright }]}>{row.dist.hunters}</Text>
+                  <Text style={[styles.tCell, { color: '#9EC1DF' }]}>{row.dist.humans}</Text>
+                </View>
+              ))}
+            </View>
+          </ScrollView>
+
+          <Pressable onPress={onClose} style={styles.doneBtn}>
+            <Text style={styles.doneBtnText}>CLOSE CODEX</Text>
+          </Pressable>
+        </LinearGradient>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(6, 2, 5, 0.82)',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    maxHeight: '90%',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderTopWidth: 1.5,
+    borderColor: COLORS.goldHairline,
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 24,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(212, 175, 55, 0.2)',
+  },
+  title: {
+    fontFamily: FONTS.display,
+    fontSize: 18,
+    color: COLORS.goldBright,
+    letterSpacing: 1.8,
+  },
+  subtitle: {
+    fontFamily: FONTS.bodyItalic,
+    fontSize: 14,
+    color: COLORS.parchmentDim,
+    marginTop: 2,
+  },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: COLORS.goldDim,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeText: { color: COLORS.parchment, fontSize: 15 },
+  scrollContent: { paddingVertical: 14, gap: 9 },
+  sectionLabel: {
+    fontFamily: FONTS.display,
+    fontSize: 11,
+    color: COLORS.gold,
+    letterSpacing: 1.5,
+    marginBottom: 2,
+  },
+  howBox: {
+    backgroundColor: 'rgba(139, 18, 40, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.25)',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 6,
+  },
+  howBody: {
+    fontFamily: FONTS.body,
+    fontSize: 14.5,
+    color: COLORS.parchmentSoft,
+    lineHeight: 20,
+  },
+  gold: {
+    color: COLORS.goldBright,
+    fontFamily: FONTS.bodyBold,
+  },
+  cardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    backgroundColor: 'rgba(10, 4, 8, 0.5)',
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.18)',
+    borderRadius: 12,
+    padding: 8,
+  },
+  cardMeta: { flex: 1 },
+  cardNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  cardName: {
+    fontFamily: FONTS.display,
+    fontSize: 12.5,
+    color: COLORS.parchment,
+  },
+  countTag: {
+    fontFamily: FONTS.bodyBold,
+    fontSize: 13,
+    color: COLORS.goldBright,
+  },
+  cardBadge: {
+    fontFamily: FONTS.display,
+    fontSize: 8,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  cardDetail: {
+    fontFamily: FONTS.body,
+    fontSize: 13.5,
+    color: COLORS.parchmentSoft,
+    lineHeight: 17,
+    marginTop: 2,
+  },
+  roleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 10,
+  },
+  roleEmoji: { fontSize: 24 },
+  roleName: {
+    fontFamily: FONTS.display,
+    fontSize: 13.5,
+    letterSpacing: 0.8,
+  },
+  tableBox: {
+    backgroundColor: 'rgba(10, 4, 8, 0.65)',
+    borderWidth: 1,
+    borderColor: COLORS.goldDim,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  tableHead: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(139, 18, 40, 0.28)',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.goldDim,
+    paddingVertical: 7,
+  },
+  tableRow: {
+    flexDirection: 'row',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(212, 175, 55, 0.1)',
+  },
+  tCell: {
+    flex: 1,
+    textAlign: 'center',
+    fontFamily: FONTS.bodyBold,
+    fontSize: 14.5,
+    color: COLORS.parchment,
+  },
+  tHead: {
+    fontFamily: FONTS.display,
+    fontSize: 9.5,
+    color: COLORS.gold,
+    letterSpacing: 0.8,
+  },
+  tBold: { color: COLORS.parchment },
+  doneBtn: {
+    marginTop: 12,
+    backgroundColor: COLORS.crimson,
+    borderWidth: 1,
+    borderColor: COLORS.gold,
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: 'center',
+  },
+  doneBtnText: {
+    fontFamily: FONTS.display,
+    fontSize: 13,
+    color: COLORS.parchment,
+    letterSpacing: 1.6,
+  },
+});

@@ -1,0 +1,1250 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Image,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as Haptics from 'expo-haptics';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CARD_BACK_IMAGE, CARD_DEFS, ROLE_DEFS } from '../cards';
+import { COLORS, FONTS, SHADOWS } from '../theme';
+import { ActionPrompt, BiteCardId, GameStateView, PlayerView } from '../types';
+import { GameCard } from '../components/GameCard';
+import { TableInspectorModal } from '../components/TableInspectorModal';
+import { BiteTokenIcon, WoundTokenIcon } from '../components/VictorianIcons';
+import { playCardFlick } from '../utils/sfx';
+
+interface GameTableScreenProps {
+  gameState: GameStateView;
+  onSubmitDraftPick: (cardUid: string) => void;
+  onUnselectDraftPick: () => void;
+  onSubmitPlayCards: (assignments: { cardUid: string; targetId: string }[]) => void;
+  onUnselectPlayCards: () => void;
+  onPlayDaylight: () => void;
+  onSkipDaylight: () => void;
+  onTriggerKeepDown: (action: 'bait' | 'mob' | 'vervain_round' | 'vervain_curse') => void;
+  onSkipPreResolve: () => void;
+  onSubmitChoice: (
+    promptId: string,
+    choice: {
+      targetId?: string;
+      cardUid?: string;
+      flipRole?: boolean;
+      skip?: boolean;
+      healTarget?: 'wound' | 'bite';
+    }
+  ) => void;
+  onUseFeed: (targetId: string) => void;
+  onUseVervainCurse: () => void;
+  onOpenRules: () => void;
+  onLeave: () => void;
+}
+
+function hapticLight() {
+  if (Platform.OS !== 'web') {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  }
+}
+
+function hapticSuccess() {
+  if (Platform.OS !== 'web') {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  }
+}
+
+function getPromptHeaderCardId(prompt: ActionPrompt): BiteCardId | null {
+  if (prompt.type === 'choose_revolver_target') return 'revolver';
+  if (prompt.type === 'choose_crossbow_target') return 'crossbow';
+  if (prompt.type === 'choose_heal_type') return 'heal';
+  if (prompt.type === 'suspicion_flip') return 'suspicion';
+  if (prompt.type === 'discard_keep_down') {
+    const t = prompt.title.toLowerCase();
+    if (t.includes('torch')) return 'torch';
+    if (t.includes('hallowed')) return 'hallowed_ground';
+  }
+  return null;
+}
+
+function CardThumb({
+  cardId,
+  width = 50,
+}: {
+  cardId: BiteCardId;
+  width?: number;
+}) {
+  const def = CARD_DEFS[cardId];
+  const height = Math.round(width * 1.3636);
+  if (!def?.fullCardImage) {
+    return <GameCard cardId={cardId} size="mini" />;
+  }
+  return (
+    <View
+      style={[
+        styles.promptCardThumbWrap,
+        { width, height, borderColor: def.accent || COLORS.gold },
+      ]}
+    >
+      <Image
+        source={def.fullCardImage}
+        style={styles.roleCardThumbImg}
+        resizeMode="contain"
+      />
+    </View>
+  );
+}
+
+export function GameTableScreen({
+  gameState,
+  onSubmitDraftPick,
+  onUnselectDraftPick,
+  onSubmitPlayCards,
+  onUnselectPlayCards,
+  onPlayDaylight,
+  onSkipDaylight,
+  onTriggerKeepDown,
+  onSkipPreResolve,
+  onSubmitChoice,
+  onUseFeed,
+  onUseVervainCurse,
+  onOpenRules,
+  onLeave,
+}: GameTableScreenProps) {
+  const insets = useSafeAreaInsets();
+  const topPad = Math.max(insets.top, 20) + 12;
+  const bottomPad = Math.max(insets.bottom, 16) + 18;
+  const [roleVisible, setRoleVisible] = useState(false);
+  const [roleZoomOpen, setRoleZoomOpen] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [inspectorPlayerId, setInspectorPlayerId] = useState<string | null>(null);
+  const [feedPickerOpen, setFeedPickerOpen] = useState(false);
+
+  const openInspector = (playerId: string | null = null) => {
+    hapticLight();
+    setInspectorPlayerId(playerId);
+    setInspectorOpen(true);
+  };
+
+  // Selection Phase local state
+  const [draftUid, setDraftUid] = useState<string | null>(null);
+
+  // Play Phase local state: map cardUid -> targetId
+  const [activePlayCardUid, setActivePlayCardUid] = useState<string | null>(null);
+  const [playMap, setPlayMap] = useState<Record<string, string>>({});
+
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+
+  const isDraftPhase =
+    gameState.phase === 'select_pick1' || gameState.phase === 'select_pick2';
+  const isPlayPhase = gameState.phase === 'play_phase';
+  const draftLocked = Boolean(gameState.myPendingDraftUid);
+  const playLocked = Boolean(gameState.myPendingPlayAssignments);
+
+  const myRoleDef = gameState.myRole ? ROLE_DEFS[gameState.myRole] : null;
+  const activePrompt = gameState.myPrompts[0] || null;
+  const promptHeaderCardId = activePrompt ? getPromptHeaderCardId(activePrompt) : null;
+
+  useEffect(() => {
+    setDraftUid(null);
+    setPlayMap({});
+    setActivePlayCardUid(gameState.myChosenCards[0]?.uid || null);
+  }, [gameState.round, gameState.phase, gameState.myChosenCards.length]);
+
+  useEffect(() => {
+    if (!gameState.turnDeadline || (!isDraftPhase && !isPlayPhase)) {
+      setSecondsLeft(null);
+      return;
+    }
+    const tick = () => {
+      setSecondsLeft(Math.max(0, Math.ceil((gameState.turnDeadline! - Date.now()) / 1000)));
+    };
+    tick();
+    const id = setInterval(tick, 300);
+    return () => clearInterval(id);
+  }, [gameState.turnDeadline, isDraftPhase, isPlayPhase]);
+
+  const livingCount = gameState.players.filter((p) => p.alive).length;
+  const sealedCount = gameState.players.filter((p) => p.alive && p.hasSealed).length;
+  const hasFeed = gameState.myKeepDown.some((c) => c.cardId === 'feed');
+  const hasVervain = gameState.myKeepDown.some((c) => c.cardId === 'vervain');
+  const isCursed = gameState.myKeepUp.some((c) => c.cardId === 'curse');
+  const hasBait = gameState.myKeepDown.some((c) => c.cardId === 'bait');
+  const hasMob = gameState.myKeepDown.some((c) => c.cardId === 'mob');
+
+  const draftCardAllowed = (cardId: string) => {
+    if (gameState.phase !== 'select_pick2' || !gameState.myMustPlayAttack) return true;
+    const alreadyHasAttack = gameState.myChosenCards.some(
+      (c) => c.cardId === 'wound' || c.cardId === 'bite'
+    );
+    if (alreadyHasAttack) return true;
+    return cardId === 'wound' || cardId === 'bite';
+  };
+
+  const handleDraftCardPress = (uid: string) => {
+    if (!isDraftPhase || !gameState.myAlive || draftLocked) return;
+    const c = gameState.myHand.find((x) => x.uid === uid);
+    if (!c || !draftCardAllowed(c.cardId)) return;
+    hapticLight();
+    setDraftUid(uid);
+  };
+
+  const handleConfirmDraft = () => {
+    if (!draftUid || draftLocked || !isDraftPhase) return;
+    hapticSuccess();
+    onSubmitDraftPick(draftUid);
+    setDraftUid(null);
+  };
+
+  // Play phase helpers
+  const activePlayCard = gameState.myChosenCards.find((c) => c.uid === activePlayCardUid);
+  const usedByOtherCard = (targetId: string) =>
+    Object.entries(playMap).some(
+      ([uid, tId]) => uid !== activePlayCardUid && tId === targetId
+    );
+
+  const canTargetInPlay = (p: PlayerView) => {
+    if (!isPlayPhase || !gameState.myAlive || playLocked || !p.alive) return false;
+    if (!activePlayCard) return false;
+    if (usedByOtherCard(p.id)) return false; // Rulebook: max 1 card per player!
+    return true;
+  };
+
+  const handleTargetPress = (p: PlayerView) => {
+    if (!canTargetInPlay(p) || !activePlayCard) return;
+    hapticLight();
+    const nextMap = { ...playMap, [activePlayCard.uid]: p.id };
+    setPlayMap(nextMap);
+    // Auto-advance focus to next unassigned chosen card
+    const nextUnassigned = gameState.myChosenCards.find((c) => !nextMap[c.uid]);
+    if (nextUnassigned) setActivePlayCardUid(nextUnassigned.uid);
+  };
+
+  const allPlayAssigned =
+    gameState.myChosenCards.length > 0 &&
+    gameState.myChosenCards.every((c) => Boolean(playMap[c.uid]));
+
+  const handleConfirmPlay = () => {
+    if (!allPlayAssigned || playLocked || !isPlayPhase) return;
+    hapticSuccess();
+    const assignments = gameState.myChosenCards.map((c) => ({
+      cardUid: c.uid,
+      targetId: playMap[c.uid],
+    }));
+    onSubmitPlayCards(assignments);
+  };
+
+  const allies = gameState.players.filter((p) => p.isAlly && !p.isSelf);
+
+  return (
+    <LinearGradient colors={['#210C17', '#13070E', '#090307']} style={styles.root}>
+      {/* Top HUD */}
+      <View style={[styles.hud, { paddingTop: topPad }]}>
+        <Pressable onPress={onLeave} style={styles.hudBtn}>
+          <Text style={styles.hudBtnText}>✕</Text>
+        </Pressable>
+
+        <View style={styles.hudCenter}>
+          <Text style={styles.brandText}>BITE</Text>
+          <Text style={styles.roundText}>
+            RD {gameState.round} • {livingCount} ALIVE • {gameState.deckRemaining} IN DECK
+          </Text>
+        </View>
+
+        <View style={styles.hudRight}>
+          {secondsLeft !== null && (
+            <View style={[styles.timerBadge, secondsLeft <= 10 && styles.timerUrgent]}>
+              <Text style={styles.timerBadgeText}>{secondsLeft}s</Text>
+            </View>
+          )}
+          <Pressable onPress={onOpenRules} style={styles.hudBtn}>
+            <Text style={styles.hudBtnText}>?</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={[
+          styles.scroll,
+          !gameState.myAlive && { paddingBottom: bottomPad + 12 },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        {gameState.daylightActive && (
+          <View style={styles.daylightBanner}>
+            <Text style={styles.daylightText}>
+              ☀️ DAYLIGHT ACTIVE — Bite, Turned & Mist Form blocked
+            </Text>
+          </View>
+        )}
+
+        {/* Secret Role Peek Banner */}
+        {myRoleDef && (
+          <Pressable
+            onPress={() => {
+              hapticLight();
+              setRoleVisible((v) => !v);
+            }}
+            style={[
+              styles.roleBanner,
+              roleVisible
+                ? { backgroundColor: myRoleDef.bg, borderColor: myRoleDef.accent }
+                : styles.roleBannerHidden,
+            ]}
+          >
+            {roleVisible ? (
+              <View style={styles.roleOpenRow}>
+                {myRoleDef.image && !gameState.myIsTurned ? (
+                  <Pressable
+                    onPress={() => {
+                      playCardFlick();
+                      setRoleZoomOpen(true);
+                    }}
+                    style={styles.roleThumbWrap}
+                  >
+                    <Image
+                      source={myRoleDef.image}
+                      style={styles.roleCardThumbImg}
+                      resizeMode="contain"
+                    />
+                  </Pressable>
+                ) : (
+                  <Text style={styles.roleEmoji}>
+                    {gameState.myIsTurned ? '🦇' : myRoleDef.emoji}
+                  </Text>
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[
+                      styles.roleTitle,
+                      { color: gameState.myIsTurned ? '#FF6B80' : myRoleDef.accent },
+                    ]}
+                  >
+                    {gameState.myIsTurnedHunter
+                      ? 'TURNED HUNTER — SOLO TEAM'
+                      : gameState.myIsTurned
+                        ? 'TURNED VAMPIRE (SECRET)'
+                        : gameState.myCuredOriginal
+                          ? 'VAMPIRE (CURED • MORTAL)'
+                          : `${myRoleDef.name.toUpperCase()} — ${myRoleDef.tagline}`}
+                  </Text>
+                  <Text style={styles.roleGoal}>
+                    {gameState.myIsTurnedHunter
+                      ? 'Kill ALL Humans & ALL Vampires to win alone! Takes 4 wounds + Stake to kill.'
+                      : gameState.myIsTurned
+                        ? 'You are now on the Vampire team. Kill the Hunter and kill or turn all Humans!'
+                        : myRoleDef.goal}
+                  </Text>
+                  {allies.length > 0 && (
+                    <Text style={styles.allyNote}>
+                      Vampire Teammate: {allies.map((a) => `${a.crest} ${a.name}`).join(', ')}
+                    </Text>
+                  )}
+                </View>
+                <Text style={styles.peekHint}>Hide</Text>
+              </View>
+            ) : (
+              <View style={styles.roleClosedRow}>
+                <Text style={styles.roleClosedText}>🔒 SECRET ROLE — TAP TO PEEK</Text>
+                <View style={styles.inlineStatRow}>
+                  <Text style={styles.peekSub}>Keep hidden • </Text>
+                  <WoundTokenIcon size={14} />
+                  <Text style={styles.peekSub}> {gameState.myWounds}  •  </Text>
+                  <BiteTokenIcon size={14} />
+                  <Text style={styles.peekSub}> {gameState.myBiteTokens}</Text>
+                </View>
+              </View>
+            )}
+          </Pressable>
+        )}
+
+        {/* Vault + Table Inspector + Status Chips */}
+        <View style={styles.statusBar}>
+          <Pressable onPress={() => setVaultOpen(true)} style={styles.vaultBtn}>
+            <Text style={styles.vaultBtnText}>
+              🂠 Face-Down Vault ({gameState.myKeepDown.length})
+            </Text>
+          </Pressable>
+          <Pressable onPress={() => openInspector(null)} style={styles.vaultBtn}>
+            <Text style={styles.vaultBtnText}>👁 Inspect Table</Text>
+          </Pressable>
+          {gameState.roundPeaceCount > 0 && (
+            <View style={styles.peaceChip}>
+              <Text style={styles.chipText}>🕊 Peace ×{gameState.roundPeaceCount}</Text>
+            </View>
+          )}
+          {gameState.myBiteTokens > 0 && (
+            <View style={[styles.biteChip, styles.inlineStatRow]}>
+              <BiteTokenIcon size={14} />
+              <Text style={styles.chipText}> {gameState.myBiteTokens} Bite</Text>
+            </View>
+          )}
+          {gameState.myUnderTerror && (
+            <View style={styles.terrorChip}>
+              <Text style={styles.chipText}>😱 Terror</Text>
+            </View>
+          )}
+          {isCursed && (
+            <View style={styles.curseChip}>
+              <Text style={styles.chipText}>☠️ Cursed</Text>
+            </View>
+          )}
+          {gameState.myMustPlayAttack && (
+            <View style={styles.mindChip}>
+              <Text style={styles.chipText}>👁 Mind Ctrl</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Phase instruction banner */}
+        <View style={styles.promptBox}>
+          {!gameState.myAlive ? (
+            <Text style={styles.promptSlain}>
+              You have been slain. Watch the survivors finish the night...
+            </Text>
+          ) : gameState.phase === 'daylight_window' ? (
+            <Text style={styles.promptText}>Checking Daylight before Selection Phase...</Text>
+          ) : gameState.phase === 'select_pick1' ? (
+            draftLocked ? (
+              <View style={styles.lockedRow}>
+                <Text style={styles.lockedText}>
+                  1st card picked ({sealedCount}/{livingCount}) — waiting to pass Left...
+                </Text>
+                <Pressable onPress={onUnselectDraftPick} style={styles.unsealBtn}>
+                  <Text style={styles.unsealText}>Undo</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Text style={styles.promptText}>
+                SELECTION 1/2: Keep 1 of 3 cards, pass 2 Left ← to{' '}
+                {gameState.passLeftTargetName || 'neighbor'}
+              </Text>
+            )
+          ) : gameState.phase === 'select_pick2' ? (
+            draftLocked ? (
+              <View style={styles.lockedRow}>
+                <Text style={styles.lockedText}>
+                  2nd card picked ({sealedCount}/{livingCount}) — discarding last...
+                </Text>
+                <Pressable onPress={onUnselectDraftPick} style={styles.unsealBtn}>
+                  <Text style={styles.unsealText}>Undo</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Text style={styles.promptText}>
+                SELECTION 2/2: Keep 1 of 2 passed cards (last card discarded)
+              </Text>
+            )
+          ) : gameState.phase === 'pre_resolve' ? (
+            <Text style={styles.promptText}>Checking Bait / Mob / Vervain triggers...</Text>
+          ) : gameState.phase === 'play_phase' ? (
+            playLocked ? (
+              <View style={styles.lockedRow}>
+                <Text style={styles.lockedText}>
+                  Cards locked ({sealedCount}/{livingCount}) — awaiting reveal...
+                </Text>
+                <Pressable onPress={onUnselectPlayCards} style={styles.unsealBtn}>
+                  <Text style={styles.unsealText}>Undo</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Text style={styles.promptText}>
+                PLAY PHASE: Assign each chosen card to a DIFFERENT living player!
+              </Text>
+            )
+          ) : (
+            <Text style={styles.promptText}>
+              Resolving round choices ({gameState.pendingPromptCount} remaining)...
+            </Text>
+          )}
+        </View>
+
+        {/* Players Grid */}
+        <Text style={styles.gridLabel}>
+          PLAYERS ({sealedCount}/{livingCount} READY)
+        </Text>
+        <View style={styles.playerGrid}>
+          {gameState.players.map((p) => {
+            const assignedCardUid = Object.keys(playMap).find((k) => playMap[k] === p.id);
+            const assignedCard = assignedCardUid
+              ? gameState.myChosenCards.find((c) => c.uid === assignedCardUid)
+              : null;
+            const targetable = canTargetInPlay(p);
+            const showRole = p.revealedRole && (!p.alive || p.roleRevealed || p.isAlly);
+            const rDef = showRole && p.revealedRole ? ROLE_DEFS[p.revealedRole] : null;
+            return (
+              <Pressable
+                key={p.id}
+                onPress={() => {
+                  if (targetable) handleTargetPress(p);
+                  else openInspector(p.id);
+                }}
+                onLongPress={() => openInspector(p.id)}
+                style={[
+                  styles.targetCard,
+                  !p.alive && styles.targetDead,
+                  Boolean(assignedCard) && styles.targetSelected,
+                  isPlayPhase && !playLocked && usedByOtherCard(p.id) && styles.targetNoSelf,
+                ]}
+              >
+                <View style={styles.targetTop}>
+                  <Text style={styles.targetCrest}>{p.crest}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={styles.targetName}>
+                      {p.name}
+                      {p.isSelf ? ' (You)' : ''}
+                    </Text>
+                    {p.isAlly && !p.isSelf && p.alive && (
+                      <Text style={styles.allyTag}>VAMPIRE ALLY</Text>
+                    )}
+                    {p.turnedRevealed && p.alive && (
+                      <Text style={styles.slainTag}>REVEALED: TURNED</Text>
+                    )}
+                    {p.roleRevealed && p.alive && !p.isAlly && rDef && (
+                      <Text style={[styles.allyTag, { color: rDef.accent }]}>
+                        REVEALED: {p.curedOriginal ? 'HUMAN (CURED)' : rDef.name.toUpperCase()}
+                      </Text>
+                    )}
+                    {!p.alive && (
+                      <Text style={styles.slainTag}>
+                        SLAIN {rDef ? `• ${rDef.name}` : ''}
+                      </Text>
+                    )}
+                  </View>
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      openInspector(p.id);
+                    }}
+                    hitSlop={6}
+                    style={styles.eyeBtn}
+                  >
+                    <Text style={styles.eyeIcon}>👁</Text>
+                  </Pressable>
+                  {p.alive && (isDraftPhase || isPlayPhase) && (
+                    <View
+                      style={[
+                        styles.sealChip,
+                        p.hasSealed ? styles.sealChipDone : styles.sealChipWait,
+                      ]}
+                    >
+                      <Text style={styles.sealChipText}>{p.hasSealed ? '✓' : '…'}</Text>
+                    </View>
+                  )}
+                </View>
+
+                <View style={styles.metaRow}>
+                  <View style={styles.inlineStatRow}>
+                    <WoundTokenIcon size={16} />
+                    <Text style={styles.metaTxt}> {p.wounds}</Text>
+                  </View>
+                  <View style={styles.inlineStatRow}>
+                    <BiteTokenIcon size={16} />
+                    <Text style={styles.metaTxt}> {p.biteTokens}</Text>
+                  </View>
+                  <View style={styles.downPill}>
+                    <Image
+                      source={CARD_BACK_IMAGE}
+                      style={styles.miniBackImg}
+                      resizeMode="contain"
+                    />
+                    <Text style={styles.downPillText}>{p.keepDownCount}</Text>
+                  </View>
+                </View>
+
+                {assignedCard && (
+                  <Text style={styles.assignedTag}>
+                    → {CARD_DEFS[assignedCard.cardId].name}
+                  </Text>
+                )}
+
+                {p.roundInstantsReceived.length > 0 && (
+                  <View style={styles.keepUpRow}>
+                    {p.roundInstantsReceived.map((cid, i) => (
+                      <Text key={`ri_${cid}_${i}`} style={styles.instantTag}>
+                        {CARD_DEFS[cid]?.glyph} {CARD_DEFS[cid]?.name}
+                      </Text>
+                    ))}
+                  </View>
+                )}
+
+                {p.keepUp.length > 0 && (
+                  <View style={styles.keepUpRow}>
+                    {p.keepUp.map((ku, i) => (
+                      <Text key={`${ku}_${i}`} style={styles.keepUpTag}>
+                        {CARD_DEFS[ku]?.glyph} {CARD_DEFS[ku]?.name}
+                      </Text>
+                    ))}
+                  </View>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {gameState.myLastSentSummary && (
+          <Text style={styles.lastSentText}>
+            Last round: <Text style={styles.gold}>{gameState.myLastSentSummary.summaryText}</Text>
+          </Text>
+        )}
+      </ScrollView>
+
+      {/* BOTTOM DOCK: Selection Phase OR Play Phase */}
+      {gameState.myAlive && isDraftPhase && (
+        <View style={[styles.handDock, { paddingBottom: bottomPad }]}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.handRow}>
+            {gameState.myHand.map((card) => {
+              const allowed = draftCardAllowed(card.cardId);
+              const chosen = draftUid === card.uid || gameState.myPendingDraftUid === card.uid;
+              return (
+                <GameCard
+                  key={card.uid}
+                  cardId={card.cardId}
+                  size="hand"
+                  selected={chosen}
+                  sealed={gameState.myPendingDraftUid === card.uid}
+                  dimmed={!allowed || (draftLocked && gameState.myPendingDraftUid !== card.uid)}
+                  onPress={() => handleDraftCardPress(card.uid)}
+                />
+              );
+            })}
+          </ScrollView>
+          <Pressable
+            onPress={handleConfirmDraft}
+            disabled={!draftUid || draftLocked}
+            style={({ pressed }) => [
+              styles.sealBtn,
+              draftUid && !draftLocked ? SHADOWS.crimsonGlow : null,
+              (!draftUid || draftLocked) && styles.sealBtnDisabled,
+              pressed && { transform: [{ scale: 0.985 }] },
+            ]}
+          >
+            <Text style={styles.sealBtnText}>
+              {draftLocked
+                ? `AWAITING ${livingCount - sealedCount} PLAYER${livingCount - sealedCount === 1 ? '' : 'S'}...`
+                : gameState.phase === 'select_pick1'
+                  ? 'KEEP 1 CARD & PASS 2 LEFT ←'
+                  : 'KEEP 2ND CARD & DISCARD LAST'}
+            </Text>
+          </Pressable>
+        </View>
+      )}
+
+      {gameState.myAlive && isPlayPhase && (
+        <View style={[styles.handDock, { paddingBottom: bottomPad }]}>
+          <View style={styles.playRow}>
+            {gameState.myChosenCards.map((card) => {
+              const isActive = activePlayCardUid === card.uid;
+              const target = gameState.players.find((p) => p.id === playMap[card.uid]);
+              return (
+                <View key={card.uid} style={styles.playCardSlot}>
+                  <GameCard
+                    cardId={card.cardId}
+                    size="hand"
+                    selected={isActive && !playLocked}
+                    sealed={playLocked}
+                    onPress={() => {
+                      if (playLocked) return;
+                      hapticLight();
+                      setActivePlayCardUid(card.uid);
+                    }}
+                  />
+                  <Text numberOfLines={1} style={styles.playTargetLabel}>
+                    {target ? `→ ${target.name}` : isActive ? 'Tap a player ↑' : 'Tap to assign'}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+          <Pressable
+            onPress={handleConfirmPlay}
+            disabled={!allPlayAssigned || playLocked}
+            style={({ pressed }) => [
+              styles.sealBtn,
+              allPlayAssigned && !playLocked ? SHADOWS.crimsonGlow : null,
+              (!allPlayAssigned || playLocked) && styles.sealBtnDisabled,
+              pressed && { transform: [{ scale: 0.985 }] },
+            ]}
+          >
+            <Text style={styles.sealBtnText}>
+              {playLocked
+                ? `AWAITING ${livingCount - sealedCount} PLAYER${livingCount - sealedCount === 1 ? '' : 'S'}...`
+                : allPlayAssigned
+                  ? `PLAY ${gameState.myChosenCards.length} CARD${gameState.myChosenCards.length === 1 ? '' : 'S'}`
+                  : 'ASSIGN EACH CARD TO A PLAYER'}
+            </Text>
+          </Pressable>
+        </View>
+      )}
+
+      {/* ROLE CARD FULL ZOOM */}
+      <Modal
+        visible={roleZoomOpen && Boolean(myRoleDef?.image)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setRoleZoomOpen(false)}
+      >
+        <Pressable style={styles.modalBg} onPress={() => setRoleZoomOpen(false)}>
+          {myRoleDef?.image && (
+            <Image source={myRoleDef.image} style={styles.roleCardLarge} resizeMode="contain" />
+          )}
+          <Text style={[styles.peekSub, { marginTop: 10 }]}>Tap anywhere to hide</Text>
+        </Pressable>
+      </Modal>
+
+      {/* ANYTIME TABLE & PLAYER INSPECTOR MODAL */}
+      <TableInspectorModal
+        visible={inspectorOpen}
+        gameState={gameState}
+        focusPlayerId={inspectorPlayerId}
+        onClose={() => setInspectorOpen(false)}
+      />
+
+      {/* FACE-DOWN VAULT */}
+      <Modal visible={vaultOpen} transparent animationType="fade" onRequestClose={() => setVaultOpen(false)}>
+        <View style={styles.modalBg}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>YOUR FACE-DOWN VAULT</Text>
+            <Text style={styles.modalSub}>Only you can see these Keep-Down cards.</Text>
+            {gameState.myKeepDown.length === 0 ? (
+              <Text style={styles.emptyVault}>No face-down cards stored yet.</Text>
+            ) : (
+              <ScrollView horizontal contentContainerStyle={styles.vaultRow}>
+                {gameState.myKeepDown.map((c) => (
+                  <GameCard key={c.uid} cardId={c.cardId} size="hand" />
+                ))}
+              </ScrollView>
+            )}
+            <View style={styles.modalActions}>
+              {hasFeed && gameState.myWounds > 0 && gameState.myAlive && (
+                <Pressable
+                  onPress={() => {
+                    setVaultOpen(false);
+                    setFeedPickerOpen(true);
+                  }}
+                  style={[styles.actionBtn, styles.cardActionBtn]}
+                >
+                  <CardThumb cardId="feed" width={40} />
+                  <View style={styles.cardActionTextCol}>
+                    <Text style={styles.cardActionTitle}>USE FEED</Text>
+                    <Text style={styles.cardActionSub}>Transfer 1 Wound to another player</Text>
+                  </View>
+                </Pressable>
+              )}
+              {hasVervain && isCursed && gameState.myAlive && (
+                <Pressable
+                  onPress={() => {
+                    onUseVervainCurse();
+                    setVaultOpen(false);
+                  }}
+                  style={[styles.actionBtn, styles.cardActionBtn]}
+                >
+                  <CardThumb cardId="vervain" width={40} />
+                  <View style={styles.cardActionTextCol}>
+                    <Text style={styles.cardActionTitle}>BURN VERVAIN</Text>
+                    <Text style={styles.cardActionSub}>Remove your Curse card</Text>
+                  </View>
+                </Pressable>
+              )}
+              <Pressable onPress={() => setVaultOpen(false)} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>CLOSE</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* FEED TARGET PICKER */}
+      <Modal visible={feedPickerOpen} transparent animationType="fade" onRequestClose={() => setFeedPickerOpen(false)}>
+        <View style={styles.modalBg}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>FEED — TRANSFER 1 WOUND</Text>
+            <CardThumb cardId="feed" width={78} />
+            <Text style={styles.modalSub}>Cannot kill; target may exceed 3 wounds.</Text>
+            <View style={styles.choiceList}>
+              {gameState.players
+                .filter((p) => p.alive && !p.isSelf)
+                .map((p) => (
+                  <Pressable
+                    key={p.id}
+                    onPress={() => {
+                      onUseFeed(p.id);
+                      setFeedPickerOpen(false);
+                    }}
+                    style={styles.choiceBtn}
+                  >
+                    <View style={styles.inlineStatRow}>
+                      <Text style={styles.choiceBtnText}>{p.crest} {p.name} (</Text>
+                      <WoundTokenIcon size={14} />
+                      <Text style={styles.choiceBtnText}> {p.wounds})</Text>
+                    </View>
+                  </Pressable>
+                ))}
+            </View>
+            <Pressable onPress={() => setFeedPickerOpen(false)} style={styles.secondaryBtn}>
+              <Text style={styles.secondaryBtnText}>CANCEL</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* DAYLIGHT WINDOW (yields cleanly while Table Inspector is open) */}
+      <Modal visible={gameState.myCanPlayDaylight && !inspectorOpen} transparent animationType="fade">
+        <View style={styles.modalBg}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>DAYLIGHT WINDOW</Text>
+            <GameCard cardId="daylight" size="hand" />
+            <Text style={styles.modalSub}>
+              Discard Daylight before the Selection Phase to block ALL Bite, Turned & Mist Form cards this round?
+            </Text>
+            <View style={styles.modalActions}>
+              <Pressable
+                onPress={() => {
+                  playCardFlick();
+                  onPlayDaylight();
+                }}
+                style={styles.actionBtn}
+              >
+                <Text style={styles.actionBtnText}>PLAY DAYLIGHT</Text>
+              </Pressable>
+              <Pressable onPress={() => openInspector(null)} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>👁 INSPECT TABLE</Text>
+              </Pressable>
+              <Pressable onPress={onSkipDaylight} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>KEEP FACE-DOWN</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* PRE-RESOLVE TRIGGERS (Bait / Mob / Vervain) */}
+      <Modal visible={gameState.myCanPreResolve && !inspectorOpen} transparent animationType="fade">
+        <View style={styles.modalBg}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>AFTER SELECTION TRIGGERS</Text>
+            <Text style={styles.modalSub}>
+              Discard a Keep-Down card before the Play Phase begins?
+            </Text>
+            <ScrollView style={styles.promptScroll} contentContainerStyle={styles.modalActions}>
+              {hasBait && (
+                <Pressable
+                  onPress={() => {
+                    playCardFlick();
+                    onTriggerKeepDown('bait');
+                  }}
+                  style={[styles.actionBtn, styles.cardActionBtn]}
+                >
+                  <CardThumb cardId="bait" width={54} />
+                  <View style={styles.cardActionTextCol}>
+                    <Text style={styles.cardActionTitle}>PLAY BAIT</Text>
+                    <Text style={styles.cardActionSub}>Attract all Bites this round</Text>
+                  </View>
+                </Pressable>
+              )}
+              {hasMob && (
+                <Pressable
+                  onPress={() => {
+                    playCardFlick();
+                    onTriggerKeepDown('mob');
+                  }}
+                  style={[styles.actionBtn, styles.cardActionBtn]}
+                >
+                  <CardThumb cardId="mob" width={54} />
+                  <View style={styles.cardActionTextCol}>
+                    <Text style={styles.cardActionTitle}>PLAY MOB</Text>
+                    <Text style={styles.cardActionSub}>Force all players to discard down to 1 card</Text>
+                  </View>
+                </Pressable>
+              )}
+              {hasVervain && (
+                <Pressable
+                  onPress={() => {
+                    playCardFlick();
+                    onTriggerKeepDown('vervain_round');
+                  }}
+                  style={[styles.actionBtn, styles.cardActionBtn]}
+                >
+                  <CardThumb cardId="vervain" width={54} />
+                  <View style={styles.cardActionTextCol}>
+                    <Text style={styles.cardActionTitle}>PLAY VERVAIN</Text>
+                    <Text style={styles.cardActionSub}>Block Bites & discard Mind Control</Text>
+                  </View>
+                </Pressable>
+              )}
+              {hasVervain && isCursed && (
+                <Pressable
+                  onPress={() => {
+                    playCardFlick();
+                    onTriggerKeepDown('vervain_curse');
+                  }}
+                  style={[styles.actionBtn, styles.cardActionBtn]}
+                >
+                  <CardThumb cardId="vervain" width={54} />
+                  <View style={styles.cardActionTextCol}>
+                    <Text style={styles.cardActionTitle}>BURN VERVAIN</Text>
+                    <Text style={styles.cardActionSub}>Remove your Curse card</Text>
+                  </View>
+                </Pressable>
+              )}
+            </ScrollView>
+            <View style={styles.modalActions}>
+              <Pressable onPress={() => openInspector(null)} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>👁 INSPECT TABLE</Text>
+              </Pressable>
+              <Pressable onPress={onSkipPreResolve} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>CONTINUE TO PLAY PHASE</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* REACTIVE CHOICE PROMPTS (yields cleanly while Table Inspector is open!) */}
+      <Modal visible={Boolean(activePrompt) && !inspectorOpen} transparent animationType="fade">
+        <View style={styles.modalBg}>
+          {activePrompt && (
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>{activePrompt.title}</Text>
+              {promptHeaderCardId && (
+                <CardThumb
+                  cardId={promptHeaderCardId}
+                  width={
+                    activePrompt.type === 'choose_revolver_target' ||
+                    activePrompt.type === 'choose_crossbow_target'
+                      ? 76
+                      : 84
+                  }
+                />
+              )}
+              <Text style={styles.modalSub}>{activePrompt.subtitle}</Text>
+
+              <Pressable onPress={() => openInspector(null)} style={styles.inspectInlineBtn}>
+                <Text style={styles.inspectInlineText}>
+                  👁 INSPECT TABLE{gameState.roundPeaceCount > 0 ? ` (🕊 PEACE ×${gameState.roundPeaceCount})` : ''}
+                </Text>
+              </Pressable>
+
+              {(activePrompt.type === 'choose_revolver_target' ||
+                activePrompt.type === 'choose_crossbow_target') && (
+                <ScrollView style={{ maxHeight: 240, width: '100%' }}>
+                  <View style={styles.choiceList}>
+                    {gameState.players
+                      .filter((p) => p.alive)
+                      .map((p) => (
+                        <Pressable
+                          key={p.id}
+                          onPress={() => onSubmitChoice(activePrompt.id, { targetId: p.id })}
+                          style={styles.choiceBtn}
+                        >
+                          <View style={styles.inlineStatRow}>
+                            <Text style={styles.choiceBtnText}>
+                              {p.crest} {p.name}
+                              {p.isSelf ? ' (You)' : ''} •{' '}
+                            </Text>
+                            <WoundTokenIcon size={14} />
+                            <Text style={styles.choiceBtnText}> {p.wounds}</Text>
+                          </View>
+                        </Pressable>
+                      ))}
+                  </View>
+                </ScrollView>
+              )}
+
+              {activePrompt.type === 'choose_heal_type' && (
+                <View style={styles.choiceList}>
+                  <Pressable
+                    onPress={() => onSubmitChoice(activePrompt.id, { healTarget: 'wound' })}
+                    style={styles.choiceBtn}
+                  >
+                    <View style={styles.inlineStatRow}>
+                      <WoundTokenIcon size={20} />
+                      <Text style={styles.choiceBtnText}>
+                        {'  '}Remove / Prevent 1 Wound
+                        {activePrompt.healMeta ? ` (${activePrompt.healMeta.availWounds})` : ''}
+                      </Text>
+                    </View>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => onSubmitChoice(activePrompt.id, { healTarget: 'bite' })}
+                    style={styles.choiceBtn}
+                  >
+                    <View style={styles.inlineStatRow}>
+                      <BiteTokenIcon size={20} />
+                      <Text style={styles.choiceBtnText}>
+                        {'  '}Remove / Prevent 1 Bite
+                        {activePrompt.healMeta ? ` (${activePrompt.healMeta.availBites})` : ''}
+                      </Text>
+                    </View>
+                  </Pressable>
+                </View>
+              )}
+
+              {(activePrompt.type === 'discard_keep_down' ||
+                activePrompt.type === 'suspicion_flip' ||
+                activePrompt.type === 'choose_defense') && (
+                <View style={styles.choiceList}>
+                  <ScrollView style={styles.promptScroll} contentContainerStyle={styles.choiceList}>
+                    {activePrompt.options?.map((opt) => {
+                      const optDef = CARD_DEFS[opt.cardId];
+                      return (
+                        <Pressable
+                          key={opt.uid}
+                          onPress={() => {
+                            playCardFlick();
+                            onSubmitChoice(activePrompt.id, { cardUid: opt.uid });
+                          }}
+                          style={[styles.choiceBtn, styles.cardActionBtn]}
+                        >
+                          <CardThumb cardId={opt.cardId} width={54} />
+                          <View style={styles.cardActionTextCol}>
+                            <Text style={styles.cardChoiceTitle}>
+                              {optDef?.name}
+                            </Text>
+                            <Text style={styles.cardChoiceBadge}>
+                              {optDef?.badge}
+                            </Text>
+                            <Text style={styles.cardActionSub} numberOfLines={2}>
+                              {optDef?.summary}
+                            </Text>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                    {activePrompt.type === 'suspicion_flip' && activePrompt.canFlipRole && (
+                      <Pressable
+                        onPress={() => onSubmitChoice(activePrompt.id, { flipRole: true })}
+                        style={[
+                          styles.actionBtn,
+                          myRoleDef?.image && !gameState.myIsTurned ? styles.cardActionBtn : null,
+                        ]}
+                      >
+                        {myRoleDef?.image && !gameState.myIsTurned && (
+                          <View style={[styles.promptCardThumbWrap, { width: 54, height: 74, borderColor: myRoleDef.accent }]}>
+                            <Image
+                              source={myRoleDef.image}
+                              style={styles.roleCardThumbImg}
+                              resizeMode="contain"
+                            />
+                          </View>
+                        )}
+                        <View style={styles.cardActionTextCol}>
+                          <Text
+                            style={
+                              myRoleDef?.image && !gameState.myIsTurned
+                                ? styles.cardActionTitle
+                                : styles.actionBtnText
+                            }
+                          >
+                            FLIP MY ROLE CARD FACE-UP
+                          </Text>
+                        </View>
+                      </Pressable>
+                    )}
+                  </ScrollView>
+                  {activePrompt.type === 'choose_defense' && (
+                    <Pressable
+                      onPress={() => onSubmitChoice(activePrompt.id, { skip: true })}
+                      style={styles.secondaryBtn}
+                    >
+                      <Text style={styles.secondaryBtnText}>TAKE THE HIT (SAVE CARDS)</Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+            </View>
+          )}
+        </View>
+      </Modal>
+    </LinearGradient>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  hud: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingTop: 48,
+    paddingBottom: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(212, 175, 55, 0.2)',
+  },
+  hudBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: COLORS.goldDim,
+    backgroundColor: 'rgba(10, 4, 8, 0.65)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hudBtnText: { fontFamily: FONTS.display, fontSize: 13, color: COLORS.goldBright },
+  hudCenter: { alignItems: 'center', flex: 1 },
+  brandText: { fontFamily: FONTS.display, fontSize: 18, letterSpacing: 5, paddingLeft: 5, color: COLORS.goldBright },
+  roundText: { fontFamily: FONTS.displayRegular, fontSize: 9.5, letterSpacing: 1.1, color: COLORS.parchmentSoft },
+  hudRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  timerBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: 'rgba(212, 175, 55, 0.16)', borderWidth: 1, borderColor: COLORS.gold },
+  timerUrgent: { backgroundColor: 'rgba(184, 29, 56, 0.55)', borderColor: '#FF8A98' },
+  timerBadgeText: { fontFamily: FONTS.display, fontSize: 11, color: COLORS.parchment },
+  scroll: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 16, gap: 9 },
+  daylightBanner: { backgroundColor: 'rgba(240, 207, 107, 0.2)', borderWidth: 1, borderColor: COLORS.goldBright, borderRadius: 10, padding: 8, alignItems: 'center' },
+  daylightText: { fontFamily: FONTS.bodyBold, fontSize: 13.5, color: COLORS.goldBright },
+  roleBanner: { borderWidth: 1.3, borderRadius: 13, paddingHorizontal: 12, paddingVertical: 9 },
+  roleBannerHidden: { backgroundColor: 'rgba(28, 12, 22, 0.92)', borderColor: COLORS.goldHairline, alignItems: 'center' },
+  roleClosedRow: { alignItems: 'center' },
+  roleClosedText: { fontFamily: FONTS.display, fontSize: 12, letterSpacing: 1.5, color: COLORS.goldBright },
+  peekSub: { fontFamily: FONTS.bodyItalic, fontSize: 13, color: COLORS.parchmentDim },
+  roleOpenRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  roleThumbWrap: {
+    width: 50,
+    height: 68,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: COLORS.gold,
+    backgroundColor: '#050203',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roleCardThumbImg: { width: '100%', height: '100%' },
+  roleCardLarge: { width: 320, height: 436, borderRadius: 14 },
+  roleEmoji: { fontSize: 25 },
+  roleTitle: { fontFamily: FONTS.display, fontSize: 11.5, letterSpacing: 0.7 },
+  roleGoal: { fontFamily: FONTS.body, fontSize: 13.5, color: COLORS.parchmentSoft, lineHeight: 16 },
+  allyNote: { fontFamily: FONTS.bodyBold, fontSize: 13, color: COLORS.goldBright, marginTop: 2 },
+  peekHint: { fontFamily: FONTS.display, fontSize: 9.5, color: COLORS.parchmentDim },
+  statusBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
+  vaultBtn: { backgroundColor: 'rgba(40, 16, 28, 0.92)', borderWidth: 1, borderColor: COLORS.goldHairline, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5 },
+  vaultBtnText: { fontFamily: FONTS.display, fontSize: 10, color: COLORS.goldBright },
+  biteChip: { backgroundColor: 'rgba(209, 31, 62, 0.28)', borderWidth: 1, borderColor: '#E0344E', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
+  terrorChip: { backgroundColor: 'rgba(224, 103, 59, 0.28)', borderWidth: 1, borderColor: '#E0673B', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
+  curseChip: { backgroundColor: 'rgba(89, 166, 127, 0.26)', borderWidth: 1, borderColor: '#59A67F', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
+  mindChip: { backgroundColor: 'rgba(196, 104, 75, 0.3)', borderWidth: 1, borderColor: '#C4684B', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
+  peaceChip: { backgroundColor: 'rgba(130, 199, 126, 0.24)', borderWidth: 1, borderColor: '#82C77E', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
+  chipText: { fontFamily: FONTS.bodyBold, fontSize: 12.5, color: COLORS.parchment },
+  promptBox: { backgroundColor: 'rgba(139, 18, 40, 0.18)', borderWidth: 1, borderColor: 'rgba(212, 175, 55, 0.28)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center' },
+  promptText: { fontFamily: FONTS.bodyBold, fontSize: 14.5, color: COLORS.parchment, textAlign: 'center' },
+  promptSlain: { fontFamily: FONTS.bodyItalic, fontSize: 15, color: COLORS.danger, textAlign: 'center' },
+  lockedRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  lockedText: { fontFamily: FONTS.bodyBold, fontSize: 13.5, color: COLORS.parchment, flexShrink: 1 },
+  unsealBtn: { borderLeftWidth: 1, borderLeftColor: COLORS.goldDim, paddingLeft: 10 },
+  unsealText: { fontFamily: FONTS.display, fontSize: 10.5, color: COLORS.goldBright },
+  gridLabel: { fontFamily: FONTS.display, fontSize: 10.5, letterSpacing: 1.5, color: COLORS.gold },
+  playerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  targetCard: { width: '48.7%', backgroundColor: 'rgba(20, 9, 16, 0.9)', borderWidth: 1.2, borderColor: 'rgba(212, 175, 55, 0.25)', borderRadius: 11, padding: 8, gap: 5 },
+  targetSelected: { borderColor: COLORS.goldBright, borderWidth: 2, backgroundColor: 'rgba(139, 18, 40, 0.34)' },
+  targetDead: { opacity: 0.52, borderColor: 'rgba(140, 120, 130, 0.25)' },
+  targetNoSelf: { opacity: 0.5 },
+  targetTop: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  targetCrest: { fontSize: 15 },
+  targetName: { fontFamily: FONTS.display, fontSize: 10.5, color: COLORS.parchment },
+  allyTag: { fontFamily: FONTS.display, fontSize: 8, color: COLORS.goldBright },
+  slainTag: { fontFamily: FONTS.bodyBold, fontSize: 11, color: COLORS.danger },
+  eyeBtn: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(212, 175, 55, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.3)',
+  },
+  eyeIcon: { fontSize: 11 },
+  sealChip: { width: 19, height: 19, borderRadius: 9.5, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  sealChipDone: { backgroundColor: COLORS.waxSeal, borderColor: COLORS.gold },
+  sealChipWait: { backgroundColor: 'rgba(255,255,255,0.05)', borderColor: 'rgba(212, 175, 55, 0.3)' },
+  sealChipText: { fontSize: 10, color: COLORS.parchment, fontWeight: '700' },
+  metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  inlineStatRow: { flexDirection: 'row', alignItems: 'center' },
+  metaTxt: { fontFamily: FONTS.bodyBold, fontSize: 12.5, color: COLORS.parchmentSoft },
+  downPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(139, 18, 40, 0.36)',
+    borderWidth: 1,
+    borderColor: COLORS.goldHairline,
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+  },
+  miniBackImg: {
+    width: 11,
+    height: 15,
+    borderRadius: 2,
+    borderWidth: 0.6,
+    borderColor: COLORS.gold,
+  },
+  downPillText: {
+    fontFamily: FONTS.display,
+    fontSize: 10,
+    color: COLORS.goldBright,
+  },
+  assignedTag: { fontFamily: FONTS.display, fontSize: 9.5, color: COLORS.goldBright },
+  keepUpRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  keepUpTag: { fontFamily: FONTS.body, fontSize: 11, color: '#FFE3B0', backgroundColor: 'rgba(139, 18, 40, 0.32)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
+  instantTag: { fontFamily: FONTS.body, fontSize: 10.5, color: '#CFE8FF', backgroundColor: 'rgba(65, 105, 155, 0.34)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
+  lastSentText: { fontFamily: FONTS.bodyItalic, fontSize: 13.5, color: COLORS.parchmentDim, textAlign: 'center' },
+  gold: { color: COLORS.goldBright, fontFamily: FONTS.bodyBold },
+  handDock: { borderTopWidth: 1, borderTopColor: 'rgba(212, 175, 55, 0.25)', backgroundColor: 'rgba(13, 6, 10, 0.96)', paddingTop: 12, paddingBottom: 22, paddingHorizontal: 10, gap: 10 },
+  handRow: { paddingHorizontal: 6, gap: 10, justifyContent: 'center', flexGrow: 1 },
+  playRow: { flexDirection: 'row', justifyContent: 'center', gap: 18 },
+  playCardSlot: { alignItems: 'center', gap: 5 },
+  playTargetLabel: { fontFamily: FONTS.display, fontSize: 9.5, color: COLORS.goldBright, maxWidth: 118, textAlign: 'center' },
+  sealBtn: { backgroundColor: COLORS.crimson, borderWidth: 1.5, borderColor: COLORS.gold, borderRadius: 13, paddingVertical: 14, marginHorizontal: 4, alignItems: 'center' },
+  sealBtnDisabled: { opacity: 0.42 },
+  sealBtnText: { fontFamily: FONTS.display, fontSize: 12, letterSpacing: 1.2, color: COLORS.parchment, textAlign: 'center' },
+  modalBg: { flex: 1, backgroundColor: 'rgba(6, 2, 5, 0.85)', justifyContent: 'center', alignItems: 'center', padding: 18 },
+  modalCard: { width: '100%', maxHeight: '88%', backgroundColor: '#1B0C15', borderWidth: 1.5, borderColor: COLORS.gold, borderRadius: 18, padding: 18, gap: 12, alignItems: 'center' },
+  modalTitle: { fontFamily: FONTS.display, fontSize: 16, letterSpacing: 1.6, color: COLORS.goldBright, textAlign: 'center' },
+  modalSub: { fontFamily: FONTS.body, fontSize: 15, color: COLORS.parchmentSoft, textAlign: 'center', lineHeight: 20 },
+  emptyVault: { fontFamily: FONTS.bodyItalic, fontSize: 15, color: COLORS.parchmentDim, paddingVertical: 14 },
+  vaultRow: { gap: 10, paddingVertical: 8 },
+  promptScroll: { width: '100%', maxHeight: 310 },
+  modalActions: { width: '100%', gap: 8 },
+  choiceList: { width: '100%', gap: 8 },
+  choiceBtn: { width: '100%', backgroundColor: 'rgba(40, 16, 28, 0.9)', borderWidth: 1, borderColor: COLORS.goldHairline, borderRadius: 10, paddingVertical: 11, paddingHorizontal: 14, alignItems: 'center' },
+  choiceBtnText: { fontFamily: FONTS.display, fontSize: 12, color: COLORS.parchment, textAlign: 'center' },
+  actionBtn: { width: '100%', backgroundColor: COLORS.crimson, borderWidth: 1.3, borderColor: COLORS.gold, borderRadius: 11, paddingVertical: 12, paddingHorizontal: 14, alignItems: 'center' },
+  actionBtnText: { fontFamily: FONTS.display, fontSize: 11.5, letterSpacing: 1, color: COLORS.parchment, textAlign: 'center' },
+  cardActionBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', paddingVertical: 8, paddingHorizontal: 10, gap: 12 },
+  cardActionTextCol: { flex: 1, gap: 2, alignItems: 'flex-start' },
+  cardActionTitle: { fontFamily: FONTS.display, fontSize: 12.5, letterSpacing: 0.9, color: COLORS.parchment },
+  cardChoiceTitle: { fontFamily: FONTS.display, fontSize: 13, letterSpacing: 0.7, color: COLORS.parchment },
+  cardChoiceBadge: { fontFamily: FONTS.display, fontSize: 9.5, letterSpacing: 0.8, color: COLORS.goldBright },
+  cardActionSub: { fontFamily: FONTS.body, fontSize: 13, color: COLORS.parchmentSoft, lineHeight: 16 },
+  promptCardThumbWrap: {
+    borderRadius: 7,
+    borderWidth: 1.2,
+    backgroundColor: '#050203',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryBtn: { width: '100%', backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: COLORS.goldDim, borderRadius: 11, paddingVertical: 11, alignItems: 'center' },
+  secondaryBtnText: { fontFamily: FONTS.display, fontSize: 11.5, letterSpacing: 1.2, color: COLORS.parchmentSoft },
+  inspectInlineBtn: {
+    backgroundColor: 'rgba(212, 175, 55, 0.14)',
+    borderWidth: 1,
+    borderColor: COLORS.goldHairline,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  inspectInlineText: {
+    fontFamily: FONTS.display,
+    fontSize: 10.5,
+    letterSpacing: 1,
+    color: COLORS.goldBright,
+  },
+});

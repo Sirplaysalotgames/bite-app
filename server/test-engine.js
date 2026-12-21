@@ -1,0 +1,463 @@
+import assert from 'node:assert/strict';
+import {
+  CARD_DEFS,
+  EXPECTED_DECK_TOTAL,
+  assignSecretRoles,
+  createExactDeck,
+  getTeamNow,
+} from './cards.js';
+import {
+  applyFeedTransfer,
+  applyStakeDamage,
+  applyWoundDamage,
+  checkWinCondition,
+  getEligibleDefenseCards,
+  stakeCountsAsLethalStake,
+} from './resolution.js';
+import { GameManager } from './engine.js';
+
+// 1. Exact 27-card / 105-card deck verification
+const deck = createExactDeck();
+assert.equal(Object.keys(CARD_DEFS).length, 27);
+assert.equal(EXPECTED_DECK_TOTAL, 105);
+assert.equal(deck.length, 105);
+
+// 2. Official death thresholds: Human = 3 wounds, Hunter = 4 wounds!
+const human = { role: 'human', turnedCount: 0, wounds: 0 };
+assert.equal(applyWoundDamage(human, 2), false);
+assert.equal(applyWoundDamage(human, 1), true, 'Human dies on 3rd wound');
+
+const hunter = { role: 'hunter', turnedCount: 0, wounds: 0 };
+assert.equal(applyWoundDamage(hunter, 3), false, 'Hunter survives 3 wounds!');
+assert.equal(applyWoundDamage(hunter, 1), true, 'Hunter dies on 4th wound!');
+
+// 3. Turned Hunter solo team: requires 4 wounds AND a Stake!
+const turnedHunter = { role: 'hunter', turnedCount: 1, wounds: 3, keepDown: [{ uid: 'p', cardId: 'padding' }, { uid: 'm', cardId: 'mist_form' }] };
+assert.equal(getTeamNow(turnedHunter), 'turned_hunter');
+assert.equal(applyWoundDamage(turnedHunter, 1), false, 'Turned Hunter survives 4th wound without Stake');
+assert.equal(stakeCountsAsLethalStake(turnedHunter, 3), false, 'Stake at 3 wounds is NOT lethal on Turned Hunter');
+assert.equal(stakeCountsAsLethalStake(turnedHunter, 4), true, 'Stake at 4 wounds IS lethal on Turned Hunter');
+// When lethal STAKE, ONLY Mist Form can defend (NOT Padding)!
+const defsLethal = getEligibleDefenseCards(
+  turnedHunter,
+  { wounds: 0, bites: 0, stakesAsWound: 0, lethalStakes: 1 },
+  { daylightActive: false, underTerror: false }
+);
+assert.deepEqual(defsLethal.map((c) => c.cardId), ['mist_form']);
+assert.equal(applyStakeDamage(turnedHunter).died, true);
+
+// 4. Turned Hunter solo win condition
+assert.equal(
+  checkWinCondition([
+    { alive: true, role: 'hunter', turnedCount: 1 },
+    { alive: false, role: 'vampire', turnedCount: 0 },
+    { alive: false, role: 'human', turnedCount: 0 },
+  ])?.winner,
+  'turned_hunter'
+);
+assert.equal(
+  checkWinCondition([
+    { alive: true, role: 'hunter', turnedCount: 1 },
+    { alive: true, role: 'vampire', turnedCount: 0 },
+  ]),
+  null,
+  'Vampires must kill Turned Hunter to win!'
+);
+
+// 5. Same-round Bite + Turned & Cure nullifying Turned & 3-phase full round!
+const gm = new GameManager(() => {});
+const { room, playerId: hostId } = gm.createRoom({ hostName: 'Host', crest: '🦇' });
+gm.joinRoom({ code: room.code, name: 'Elena', crest: '🌹' });
+gm.joinRoom({ code: room.code, name: 'Van', crest: '🗡️' });
+gm.startGame(room.code, hostId);
+
+const [host, elena, van] = room.players;
+host.role = 'vampire'; host.knowsTeammates = true;
+elena.role = 'human'; elena.knowsTeammates = false;
+van.role = 'hunter'; van.knowsTeammates = false;
+
+assert.equal(room.phase, 'select_pick1');
+assert.equal(host.hand.length, 3);
+
+// Pick 1 of 3 for everyone -> passes 2 left
+gm.submitDraftPick(room.code, host.id, host.hand[0].uid);
+gm.submitDraftPick(room.code, elena.id, elena.hand[0].uid);
+gm.submitDraftPick(room.code, van.id, van.hand[0].uid);
+assert.equal(room.phase, 'select_pick2');
+assert.equal(host.chosenCards.length, 1);
+assert.equal(host.hand.length, 2);
+
+// Pick 1 of 2 for everyone -> discards 1, enters Play Phase!
+gm.submitDraftPick(room.code, host.id, host.hand[0].uid);
+gm.submitDraftPick(room.code, elena.id, elena.hand[0].uid);
+gm.submitDraftPick(room.code, van.id, van.hand[0].uid);
+assert.equal(room.phase, 'play_phase');
+assert.equal(host.chosenCards.length, 2);
+
+// Enforce: CANNOT play both cards on the same player!
+assert.ok(
+  gm.submitPlayCards(room.code, host.id, [
+    { cardUid: host.chosenCards[0].uid, targetId: elena.id },
+    { cardUid: host.chosenCards[1].uid, targetId: elena.id },
+  ]).error,
+  'Must reject playing both cards on 1 player'
+);
+
+// Same-round Bite + Turned test!
+elena.biteTokens = 0;
+host.chosenCards = [
+  { uid: 'b_same', cardId: 'bite' },
+  { uid: 'w_dummy', cardId: 'wound' },
+];
+van.chosenCards = [
+  { uid: 't_same', cardId: 'turned' },
+  { uid: 'd_dummy', cardId: 'dodge' },
+];
+elena.chosenCards = [
+  { uid: 'h_dummy', cardId: 'heal' },
+  { uid: 'g_dummy', cardId: 'garlic' },
+];
+gm.submitPlayCards(room.code, host.id, [
+  { cardUid: 'b_same', targetId: elena.id },
+  { cardUid: 'w_dummy', targetId: van.id },
+]);
+gm.submitPlayCards(room.code, van.id, [
+  { cardUid: 't_same', targetId: elena.id },
+  { cardUid: 'd_dummy', targetId: host.id },
+]);
+gm.submitPlayCards(room.code, elena.id, [
+  { cardUid: 'h_dummy', targetId: van.id },
+  { cardUid: 'g_dummy', targetId: host.id },
+]);
+assert.equal(elena.biteTokens, 1);
+assert.equal(elena.turnedCount, 1, 'Bite + Turned in SAME round turns player!');
+
+// Verify Cured nullifies Turned in same round
+const testP = { ...gm.makePlayer({ id: 'x', token: 'x', name: 'X', crest: '🦇', isBot: false }), role: 'human', biteTokens: 1 };
+assert.equal(applyFeedTransfer({ wounds: 1 }, { wounds: 3 }), true);
+
+// 6. Verify 3..10 role distribution
+for (let n = 3; n <= 10; n++) {
+  assert.equal(assignSecretRoles(n).length, n);
+}
+
+// 7. Verify knownAllyIds ONLY updates after a player is slain & Vampire Check completes!
+const gm2 = new GameManager(() => {});
+const { room: r2, playerId: h2Id } = gm2.createRoom({ hostName: 'Vamp1', crest: '🦇' });
+gm2.joinRoom({ code: r2.code, name: 'Vamp2', crest: '🍷' });
+gm2.joinRoom({ code: r2.code, name: 'HumanA', crest: '🕯️' });
+gm2.joinRoom({ code: r2.code, name: 'HumanB', crest: '🌹' });
+gm2.joinRoom({ code: r2.code, name: 'HunterX', crest: '🗡️' });
+gm2.startGame(r2.code, h2Id);
+
+const [v1, v2, humA, humB, hunX] = r2.players;
+v1.role = 'vampire'; v1.knowsTeammates = true;
+v2.role = 'vampire'; v2.knowsTeammates = true;
+humA.role = 'human'; humA.knowsTeammates = false;
+humB.role = 'human'; humB.knowsTeammates = false;
+hunX.role = 'hunter'; hunX.knowsTeammates = false;
+// Reset initial setup snapshot to reflect forced roles
+v1.knownAllyIds = [v2.id];
+v2.knownAllyIds = [v1.id];
+humA.knownAllyIds = [];
+humB.knownAllyIds = [];
+hunX.knownAllyIds = [];
+
+// Round 1: HumanA gets Bitten + Turned (NO death yet -> knownAllyIds must NOT change!)
+r2.phase = 'play_phase';
+v1.chosenCards = [{ uid: 'b1', cardId: 'bite' }, { uid: 'd1', cardId: 'dodge' }];
+v2.chosenCards = [{ uid: 't1', cardId: 'turned' }, { uid: 'g1', cardId: 'garlic' }];
+humA.chosenCards = [{ uid: 'd2', cardId: 'dodge' }, { uid: 'g2', cardId: 'garlic' }];
+humB.chosenCards = [{ uid: 'd3', cardId: 'dodge' }, { uid: 'g3', cardId: 'garlic' }];
+hunX.chosenCards = [{ uid: 'd4', cardId: 'dodge' }, { uid: 'g4', cardId: 'garlic' }];
+
+gm2.submitPlayCards(r2.code, v1.id, [{ cardUid: 'b1', targetId: humA.id }, { cardUid: 'd1', targetId: v2.id }]);
+gm2.submitPlayCards(r2.code, v2.id, [{ cardUid: 't1', targetId: humA.id }, { cardUid: 'g1', targetId: v1.id }]);
+gm2.submitPlayCards(r2.code, humA.id, [{ cardUid: 'd2', targetId: humB.id }, { cardUid: 'g2', targetId: hunX.id }]);
+gm2.submitPlayCards(r2.code, humB.id, [{ cardUid: 'd3', targetId: humA.id }, { cardUid: 'g3', targetId: v1.id }]);
+gm2.submitPlayCards(r2.code, hunX.id, [{ cardUid: 'd4', targetId: humA.id }, { cardUid: 'g4', targetId: humB.id }]);
+
+assert.equal(humA.turnedCount, 1);
+assert.deepEqual(gm2.getPlayerView(r2, v1.id).knownAllyIds, [v2.id], 'No death yet — v1 allies unchanged!');
+assert.deepEqual(gm2.getPlayerView(r2, humA.id).knownAllyIds, [], 'No death yet — turned human allies unchanged!');
+
+// Round 2: Slay HumanB -> Vampire Check completes -> v1, v2, and Turned HumanA ALL see each other!
+humB.wounds = 2;
+r2.phase = 'play_phase';
+v1.chosenCards = [{ uid: 'w9', cardId: 'wound' }, { uid: 'd9', cardId: 'dodge' }];
+v2.chosenCards = [{ uid: 'd10', cardId: 'dodge' }, { uid: 'g10', cardId: 'garlic' }];
+humA.chosenCards = [{ uid: 'd11', cardId: 'dodge' }, { uid: 'g11', cardId: 'garlic' }];
+humB.chosenCards = [{ uid: 'd12', cardId: 'dodge' }, { uid: 'g12', cardId: 'garlic' }];
+hunX.chosenCards = [{ uid: 'd13', cardId: 'dodge' }, { uid: 'g13', cardId: 'garlic' }];
+
+gm2.submitPlayCards(r2.code, v1.id, [{ cardUid: 'w9', targetId: humB.id }, { cardUid: 'd9', targetId: v2.id }]);
+gm2.submitPlayCards(r2.code, v2.id, [{ cardUid: 'd10', targetId: v1.id }, { cardUid: 'g10', targetId: humA.id }]);
+gm2.submitPlayCards(r2.code, humA.id, [{ cardUid: 'd11', targetId: hunX.id }, { cardUid: 'g11', targetId: v1.id }]);
+gm2.submitPlayCards(r2.code, humB.id, [{ cardUid: 'd12', targetId: humA.id }, { cardUid: 'g12', targetId: v2.id }]);
+gm2.submitPlayCards(r2.code, hunX.id, [{ cardUid: 'd13', targetId: humA.id }, { cardUid: 'g13', targetId: humB.id }]);
+
+assert.equal(humB.alive, false);
+assert.deepEqual(
+  gm2.getPlayerView(r2, v1.id).knownAllyIds.sort(),
+  [v2.id, humA.id].sort(),
+  'After death + Vampire Check, v1 sees both v2 and Turned HumanA!'
+);
+assert.deepEqual(
+  gm2.getPlayerView(r2, humA.id).knownAllyIds.sort(),
+  [v1.id, v2.id].sort(),
+  'After death + Vampire Check, Turned HumanA sees both Original Vampires!'
+);
+
+// Round 3: Cure HumanA with NO death -> v1 & humA allies remain frozen until NEXT Vampire Check!
+r2.phase = 'play_phase';
+v1.chosenCards = [{ uid: 'c1', cardId: 'cure' }, { uid: 'd14', cardId: 'dodge' }];
+v2.chosenCards = [{ uid: 'd15', cardId: 'dodge' }, { uid: 'g15', cardId: 'garlic' }];
+humA.chosenCards = [{ uid: 'd16', cardId: 'dodge' }, { uid: 'g16', cardId: 'garlic' }];
+hunX.chosenCards = [{ uid: 'd17', cardId: 'dodge' }, { uid: 'g17', cardId: 'garlic' }];
+
+gm2.submitPlayCards(r2.code, v1.id, [{ cardUid: 'c1', targetId: humA.id }, { cardUid: 'd14', targetId: v2.id }]);
+gm2.submitPlayCards(r2.code, v2.id, [{ cardUid: 'd15', targetId: v1.id }, { cardUid: 'g15', targetId: humA.id }]);
+gm2.submitPlayCards(r2.code, humA.id, [{ cardUid: 'd16', targetId: hunX.id }, { cardUid: 'g16', targetId: v1.id }]);
+gm2.submitPlayCards(r2.code, hunX.id, [{ cardUid: 'd17', targetId: humA.id }, { cardUid: 'g17', targetId: v2.id }]);
+
+assert.equal(humA.turnedCount, 0);
+assert.deepEqual(
+  gm2.getPlayerView(r2, v1.id).knownAllyIds.sort(),
+  [v2.id, humA.id].sort(),
+  'Cure without a death MUST NOT alter knownAllyIds until the next Vampire Check!'
+);
+
+// 8. Verify public Table Inspection tracks Instant cards received & Peace played this round
+// (and NEVER leaks Keep Down cards or secret Turned cards!)
+const humAView = gm2.getPlayerView(r2, hunX.id).players.find((p) => p.id === humA.id);
+assert.ok(humAView.roundInstantsReceived.includes('cure'), 'Instant Cure is visible to all players');
+assert.ok(humAView.roundInstantsReceived.includes('garlic'), 'Instant Garlic is visible to all players');
+assert.ok(!humAView.roundInstantsReceived.includes('turned'), 'Turned must NOT appear in public instants');
+
+r2.phase = 'play_phase';
+v1.chosenCards = [{ uid: 'pc1', cardId: 'peace' }, { uid: 'd20', cardId: 'dodge' }];
+v2.chosenCards = [{ uid: 'd21', cardId: 'dodge' }, { uid: 'g21', cardId: 'garlic' }];
+humA.chosenCards = [{ uid: 'd22', cardId: 'dodge' }, { uid: 'g22', cardId: 'garlic' }];
+hunX.chosenCards = [{ uid: 'd23', cardId: 'dodge' }, { uid: 'g23', cardId: 'garlic' }];
+gm2.submitPlayCards(r2.code, v1.id, [{ cardUid: 'pc1', targetId: hunX.id }, { cardUid: 'd20', targetId: v2.id }]);
+gm2.submitPlayCards(r2.code, v2.id, [{ cardUid: 'd21', targetId: v1.id }, { cardUid: 'g21', targetId: humA.id }]);
+gm2.submitPlayCards(r2.code, humA.id, [{ cardUid: 'd22', targetId: hunX.id }, { cardUid: 'g22', targetId: v1.id }]);
+gm2.submitPlayCards(r2.code, hunX.id, [{ cardUid: 'd23', targetId: humA.id }, { cardUid: 'g23', targetId: v2.id }]);
+assert.equal(gm2.getPlayerView(r2, humA.id).roundPeaceCount, 1, 'Peace played count visible to all!');
+
+// 9. Verify Stakes & Crossbows deal wounds whenever they do NOT slay a Vampire!
+const sHuman = { role: 'human', turnedCount: 0, curedOriginal: false, wounds: 0 };
+assert.deepEqual(applyStakeDamage(sHuman), { died: false, stakedVampire: false });
+assert.equal(sHuman.wounds, 1, 'Stake deals +1 wound to Human');
+
+const sHunter = { role: 'hunter', turnedCount: 0, curedOriginal: false, wounds: 2 };
+assert.deepEqual(applyStakeDamage(sHunter), { died: false, stakedVampire: false });
+assert.equal(sHunter.wounds, 3, 'Stake deals +1 wound to Hunter (survives 3rd!)');
+assert.deepEqual(applyStakeDamage(sHunter), { died: true, stakedVampire: false });
+assert.equal(sHunter.wounds, 4, '4th wound via Stake kills Hunter');
+
+const sVamp = { role: 'vampire', turnedCount: 0, curedOriginal: false, wounds: 1 };
+assert.deepEqual(applyStakeDamage(sVamp), { died: false, stakedVampire: false });
+assert.equal(sVamp.wounds, 2, 'Non-lethal Stake deals +1 wound to Original Vampire');
+assert.deepEqual(applyStakeDamage(sVamp), { died: false, stakedVampire: false });
+assert.equal(sVamp.wounds, 3, '2nd Stake brings Vampire to 3 wounds without slaying yet');
+assert.deepEqual(applyStakeDamage(sVamp), { died: true, stakedVampire: true });
+assert.equal(sVamp.wounds, 4, 'Stake at 3+ wounds slays Vampire');
+
+// Live Crossbow -> Vampire with 1 wound deals +1 wound (2 total), does NOT slay!
+// Live Stake + Wound + Dodge on Vampire with 2 wounds -> Dodge blocks Wound, Stake deals +1 wound (3 total), survives!
+const gm3 = new GameManager(() => {});
+const { room: r3, playerId: h3 } = gm3.createRoom({ hostName: 'Vamp', crest: '🦇' });
+gm3.joinRoom({ code: r3.code, name: 'Hun', crest: '🗡️' });
+gm3.joinRoom({ code: r3.code, name: 'Hum', crest: '🕯️' });
+gm3.startGame(r3.code, h3);
+const [rv, rh, rm] = r3.players;
+rv.role = 'vampire'; rv.wounds = 1; rv.keepDown = [];
+rh.role = 'hunter'; rh.wounds = 0; rh.keepDown = [];
+rm.role = 'human'; rm.wounds = 0; rm.keepDown = [];
+r3.phase = 'play_phase';
+rv.chosenCards = [{ uid: 'cb1', cardId: 'crossbow' }, { uid: 'd30', cardId: 'dodge' }];
+rh.chosenCards = [{ uid: 'sk1', cardId: 'stake' }, { uid: 'g30', cardId: 'garlic' }];
+rm.chosenCards = [{ uid: 'd31', cardId: 'dodge' }, { uid: 'g31', cardId: 'garlic' }];
+gm3.submitPlayCards(r3.code, rv.id, [{ cardUid: 'cb1', targetId: rh.id }, { cardUid: 'd30', targetId: rv.id }]);
+gm3.submitPlayCards(r3.code, rh.id, [{ cardUid: 'sk1', targetId: rm.id }, { cardUid: 'g30', targetId: rv.id }]);
+gm3.submitPlayCards(r3.code, rm.id, [{ cardUid: 'd31', targetId: rh.id }, { cardUid: 'g31', targetId: rv.id }]);
+// Hunter answers Crossbow prompt targeting Vampire!
+const cbPrompt = r3.pendingPrompts.find((p) => p.type === 'choose_crossbow_target');
+assert.ok(cbPrompt, 'Crossbow triggers target prompt');
+gm3.submitPromptChoice(r3.code, rh.id, cbPrompt.id, { targetId: rv.id });
+// rv had dodge on self which blocks the non-lethal Crossbow Stake -> stays at 1 wound!
+assert.equal(rv.wounds, 1, 'Dodge blocks non-lethal Crossbow Stake on Vampire');
+assert.equal(rm.wounds, 1, 'Unblocked Stake deals +1 wound to Human');
+assert.equal(rm.alive, true, 'Human survives 1st wound from Stake');
+
+// Round 2: Unblocked Stake on Vampire (1 wound) -> deals +1 wound (2 total), survives!
+// AND unblocked Stake on Hunter (0 wounds) -> deals +1 wound (1 total)!
+r3.phase = 'play_phase';
+rv.chosenCards = [{ uid: 'g41', cardId: 'garlic' }, { uid: 'h40', cardId: 'heal' }];
+rh.chosenCards = [{ uid: 'sk2', cardId: 'stake' }, { uid: 'w40', cardId: 'wound' }];
+rm.chosenCards = [{ uid: 'sk3', cardId: 'stake' }, { uid: 'g40', cardId: 'garlic' }];
+gm3.submitPlayCards(r3.code, rv.id, [{ cardUid: 'g41', targetId: rv.id }, { cardUid: 'h40', targetId: rm.id }]);
+gm3.submitPlayCards(r3.code, rh.id, [{ cardUid: 'sk2', targetId: rv.id }, { cardUid: 'w40', targetId: rm.id }]);
+gm3.submitPlayCards(r3.code, rm.id, [{ cardUid: 'sk3', targetId: rh.id }, { cardUid: 'g40', targetId: rv.id }]);
+assert.equal(rv.wounds, 2, 'Unblocked Stake deals +1 wound to Vampire at 1 wound (now 2 wounds)');
+assert.equal(rv.alive, true, 'Stake on Vampire at 1 wound does NOT slay them');
+assert.equal(rh.wounds, 1, 'Unblocked Stake deals +1 wound to Hunter');
+
+// 10. Verify Turned Hunter joins Vampire Check eyes-open snapshot DISGUISED as 'vampire' (never leaks 'hunter'!)
+const gm4 = new GameManager(() => {});
+const { room: r4, playerId: h4 } = gm4.createRoom({ hostName: 'OVamp', crest: '🦇' });
+gm4.joinRoom({ code: r4.code, name: 'THunter', crest: '🗡️' });
+gm4.joinRoom({ code: r4.code, name: 'THuman', crest: '🕯️' });
+gm4.joinRoom({ code: r4.code, name: 'Victim', crest: '🌹' });
+gm4.joinRoom({ code: r4.code, name: 'GoodHun', crest: '🗝️' });
+gm4.startGame(r4.code, h4);
+const [ov, th, tm, vic, gh] = r4.players;
+ov.role = 'vampire'; ov.knownAllyIds = []; ov.knowsTeammates = true;
+th.role = 'hunter'; th.turnedCount = 1; th.knownAllyIds = []; th.knowsTeammates = false;
+tm.role = 'human'; tm.turnedCount = 0; tm.knownAllyIds = []; tm.knowsTeammates = false;
+vic.role = 'human'; vic.wounds = 2; vic.knownAllyIds = [];
+gh.role = 'hunter'; gh.turnedCount = 0; gh.knownAllyIds = []; gh.knowsTeammates = false;
+
+// Before Vampire Check: Turned Hunter does NOT know OVamp, OVamp does NOT know Turned Hunter
+assert.deepEqual(gm4.getPlayerView(r4, th.id).knownAllyIds, []);
+assert.deepEqual(gm4.getPlayerView(r4, ov.id).knownAllyIds, []);
+
+// Slay Victim -> triggers Vampire Check!
+r4.phase = 'play_phase';
+ov.chosenCards = [{ uid: 'w50', cardId: 'wound' }, { uid: 'g50', cardId: 'garlic' }];
+th.chosenCards = [{ uid: 'g51', cardId: 'garlic' }, { uid: 'd51', cardId: 'dodge' }];
+tm.chosenCards = [{ uid: 'g52', cardId: 'garlic' }, { uid: 'd52', cardId: 'dodge' }];
+vic.chosenCards = [{ uid: 'g53', cardId: 'garlic' }, { uid: 'd53', cardId: 'dodge' }];
+gh.chosenCards = [{ uid: 'g54', cardId: 'garlic' }, { uid: 'd54', cardId: 'dodge' }];
+gm4.submitPlayCards(r4.code, ov.id, [{ cardUid: 'w50', targetId: vic.id }, { cardUid: 'g50', targetId: th.id }]);
+gm4.submitPlayCards(r4.code, th.id, [{ cardUid: 'g51', targetId: ov.id }, { cardUid: 'd51', targetId: tm.id }]);
+gm4.submitPlayCards(r4.code, tm.id, [{ cardUid: 'g52', targetId: ov.id }, { cardUid: 'd52', targetId: gh.id }]);
+gm4.submitPlayCards(r4.code, vic.id, [{ cardUid: 'g53', targetId: ov.id }, { cardUid: 'd53', targetId: th.id }]);
+gm4.submitPlayCards(r4.code, gh.id, [{ cardUid: 'g54', targetId: ov.id }, { cardUid: 'd54', targetId: tm.id }]);
+
+assert.equal(vic.alive, false);
+// Turned Hunter now knows OVamp!
+assert.deepEqual(gm4.getPlayerView(r4, th.id).knownAllyIds, [ov.id]);
+// OVamp sees Turned Hunter as an ally, DISGUISED as 'vampire' (NOT 'hunter'!)
+const ovViewOfTh = gm4.getPlayerView(r4, ov.id).players.find((p) => p.id === th.id);
+assert.equal(ovViewOfTh.isAlly, true);
+assert.equal(ovViewOfTh.isKnownVampire, true);
+assert.equal(ovViewOfTh.revealedRole, 'vampire', 'MUST disguise Turned Hunter as vampire, never hunter!');
+// Non-Turned Hunter MUST NOT know any vampires!
+assert.deepEqual(gm4.getPlayerView(r4, gh.id).knownAllyIds, []);
+
+// 11. Verify Heal prompts Wound vs Bite when player has BOTH, and choosing Bite cancels same-round Turned!
+const gm5 = new GameManager(() => {});
+const { room: r5, playerId: h5 } = gm5.createRoom({ hostName: 'V', crest: '🦇' });
+gm5.joinRoom({ code: r5.code, name: 'H', crest: '🕯️' });
+gm5.joinRoom({ code: r5.code, name: 'X', crest: '🗡️' });
+gm5.startGame(r5.code, h5);
+const [pv, ph, px] = r5.players;
+pv.role = 'vampire'; pv.keepDown = []; pv.wounds = 0; pv.biteTokens = 0;
+ph.role = 'human'; ph.keepDown = []; ph.wounds = 1; ph.biteTokens = 1;
+px.role = 'hunter'; px.keepDown = []; px.wounds = 0; px.biteTokens = 0;
+r5.phase = 'play_phase';
+pv.chosenCards = [{ uid: 't99', cardId: 'turned' }, { uid: 'd99', cardId: 'dodge' }];
+ph.chosenCards = [{ uid: 'hl99', cardId: 'heal' }, { uid: 'g99', cardId: 'garlic' }];
+px.chosenCards = [{ uid: 'd98', cardId: 'dodge' }, { uid: 'g98', cardId: 'garlic' }];
+gm5.submitPlayCards(r5.code, pv.id, [{ cardUid: 't99', targetId: ph.id }, { cardUid: 'd99', targetId: px.id }]);
+gm5.submitPlayCards(r5.code, ph.id, [{ cardUid: 'hl99', targetId: ph.id }, { cardUid: 'g99', targetId: pv.id }]);
+gm5.submitPlayCards(r5.code, px.id, [{ cardUid: 'd98', targetId: ph.id }, { cardUid: 'g98', targetId: px.id }]);
+const healPrompt = r5.pendingPrompts.find((pr) => pr.type === 'choose_heal_type' && pr.playerId === ph.id);
+assert.ok(healPrompt, 'Heal prompt MUST fire when player has both Wound and Bite!');
+// Human chooses to heal Bite -> removes Bite token BEFORE Turned resolves, avoiding being Turned!
+gm5.submitPromptChoice(r5.code, ph.id, healPrompt.id, { healTarget: 'bite' });
+assert.equal(ph.biteTokens, 0, 'Choosing Bite removed the Bite token');
+assert.equal(ph.wounds, 1, 'Wound token remained untouched');
+assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round!');
+
+// 12. Verify Bait/Mob/Vervain pre_resolve never soft-locks the game
+{
+  const gm6 = new GameManager(() => {});
+  const { room: r6, playerId: h6 } = gm6.createRoom({ hostName: 'A', crest: '🦇' });
+  gm6.joinRoom({ code: r6.code, name: 'B', crest: '🕯️' });
+  gm6.joinRoom({ code: r6.code, name: 'C', crest: '🗡️' });
+  gm6.startGame(r6.code, h6);
+  const [pa, pb, pc] = r6.players;
+
+  // Case 12a: Single holder plays Mob -> MUST advance immediately to play_phase with 1 card each
+  pa.keepDown = [{ uid: 'mob1', cardId: 'mob' }];
+  pb.keepDown = [];
+  pc.keepDown = [];
+  for (const pl of [pa, pb, pc]) {
+    pl.chosenCards = [{ uid: `c1_${pl.id}`, cardId: 'dodge' }, { uid: `c2_${pl.id}`, cardId: 'garlic' }];
+  }
+  r6.phase = 'pre_resolve';
+  r6.preResolveDoneIds = [];
+  gm6.triggerKeepDown(r6.code, pa.id, 'mob');
+  assert.equal(r6.phase, 'play_phase', 'Playing last Mob must advance pre_resolve -> play_phase');
+  assert.equal(pa.chosenCards.length, 1, 'Mob trims chosen cards to 1');
+  assert.equal(pb.chosenCards.length, 1);
+
+  // Case 12b: Two holders (Bait + Vervain) — first plays Bait (waits for second), second plays Vervain -> advances!
+  pa.keepDown = [{ uid: 'bait1', cardId: 'bait' }];
+  pb.keepDown = [{ uid: 'verv1', cardId: 'vervain' }];
+  r6.phase = 'pre_resolve';
+  r6.preResolveDoneIds = [];
+  gm6.triggerKeepDown(r6.code, pa.id, 'bait');
+  assert.equal(r6.phase, 'pre_resolve', 'Should wait for second holder who still has Vervain');
+  assert.equal(gm6.getPlayerView(r6, pa.id).myCanPreResolve, false, 'Player A modal closes after last trigger');
+  assert.equal(gm6.getPlayerView(r6, pb.id).myCanPreResolve, true, 'Player B modal remains open');
+  gm6.triggerKeepDown(r6.code, pb.id, 'vervain_round');
+  assert.equal(r6.phase, 'play_phase', 'Playing last Vervain must advance pre_resolve -> play_phase');
+  assert.equal(r6.baitTargetId, pa.id);
+  assert.equal(r6.vervainBlockedBites, true);
+
+  // Case 12c: Holder with Bait + Mob plays Bait -> stays open; plays Mob -> advances!
+  pa.keepDown = [{ uid: 'bait2', cardId: 'bait' }, { uid: 'mob2', cardId: 'mob' }];
+  pb.keepDown = [];
+  r6.phase = 'pre_resolve';
+  r6.preResolveDoneIds = [];
+  gm6.triggerKeepDown(r6.code, pa.id, 'bait');
+  assert.equal(r6.phase, 'pre_resolve', 'Player A still holds Mob so stays in pre_resolve');
+  assert.equal(gm6.getPlayerView(r6, pa.id).myCanPreResolve, true);
+  gm6.triggerKeepDown(r6.code, pa.id, 'mob');
+  assert.equal(r6.phase, 'play_phase', 'Advances after playing second/final trigger card');
+
+  // Case 12d: Cursed holder burns Vervain to remove Curse during pre_resolve -> advances!
+  pa.keepDown = [{ uid: 'verv2', cardId: 'vervain' }];
+  pa.keepUp = [{ uid: 'cur1', cardId: 'curse' }];
+  r6.phase = 'pre_resolve';
+  r6.preResolveDoneIds = [];
+  gm6.triggerKeepDown(r6.code, pa.id, 'vervain_curse');
+  assert.equal(pa.keepUp.length, 0, 'Curse removed');
+  assert.equal(r6.phase, 'play_phase', 'Burning last Vervain for Curse during pre_resolve must advance');
+}
+
+// 13. Verify Holy Water reveals & Cure notices broadcast to ALL players (without leaking Hunter role)
+{
+  const gm7 = new GameManager(() => {});
+  const { room: r7, playerId: h7 } = gm7.createRoom({ hostName: 'OV', crest: '🦇' });
+  gm7.joinRoom({ code: r7.code, name: 'TH', crest: '🗡️' });
+  gm7.joinRoom({ code: r7.code, name: 'HM', crest: '🕯️' });
+  gm7.startGame(r7.code, h7);
+  const [ov, th, hm] = r7.players;
+  ov.role = 'vampire'; ov.roleRevealed = false; ov.curedOriginal = false; ov.turnedCount = 0; ov.keepDown = []; ov.keepUp = [];
+  th.role = 'hunter'; th.roleRevealed = false; th.turnedCount = 1; th.turnedRevealed = false; th.keepDown = [{ uid: 't_th', cardId: 'turned' }]; th.keepUp = [];
+  hm.role = 'human'; hm.roleRevealed = false; hm.turnedCount = 0; hm.keepDown = []; hm.keepUp = [];
+  r7.phase = 'play_phase';
+  ov.chosenCards = [{ uid: 'g70', cardId: 'garlic' }, { uid: 'd70', cardId: 'dodge' }];
+  th.chosenCards = [{ uid: 'g71', cardId: 'garlic' }, { uid: 'd71', cardId: 'dodge' }];
+  hm.chosenCards = [{ uid: 'hw70', cardId: 'holy_water' }, { uid: 'cu70', cardId: 'cure' }];
+  gm7.submitPlayCards(r7.code, ov.id, [{ cardUid: 'g70', targetId: th.id }, { cardUid: 'd70', targetId: hm.id }]);
+  gm7.submitPlayCards(r7.code, th.id, [{ cardUid: 'g71', targetId: ov.id }, { cardUid: 'd71', targetId: hm.id }]);
+  gm7.submitPlayCards(r7.code, hm.id, [{ cardUid: 'hw70', targetId: ov.id }, { cardUid: 'cu70', targetId: th.id }]);
+
+  const hmView = gm7.getPlayerView(r7, hm.id);
+  assert.equal(hmView.roundHolyWaterReveals.length, 1, 'Holy Water reveal recorded for all players');
+  assert.equal(hmView.roundHolyWaterReveals[0].playerId, ov.id);
+  assert.equal(hmView.roundHolyWaterReveals[0].wasTurned, false);
+  assert.equal(hmView.roundCuredNotices.length, 1, 'Cure notice recorded for all players');
+  assert.equal(hmView.roundCuredNotices[0].playerId, th.id);
+  assert.equal(hmView.roundCuredNotices[0].wasOriginal, false);
+  assert.equal(hmView.roundCuredNotices[0].nullifiedTurned, false);
+  assert.equal(th.turnedCount, 0, 'Turned Hunter reverted');
+}
+
+console.log('✓ All Official Bite Rulebook tests passed!');

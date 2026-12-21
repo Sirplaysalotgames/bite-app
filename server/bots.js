@@ -1,0 +1,156 @@
+import { CARD_DEFS, getTeamNow, isVampireNow } from './cards.js';
+import { mustPlayAttackFromHand } from './resolution.js';
+
+export const BOT_NAMES = [
+  'Lady Carmilla',
+  'Lord Ashford',
+  'Baroness Vane',
+  'Dr. Hawthorne',
+  'Count Orlok',
+  'Miss Seward',
+  'Sir Malcolm',
+  'Mina Harker',
+  'Lord Ruthven',
+];
+
+export const BOT_CRESTS = ['🦇', '🍷', '🌹', '🕯️', '🗝️', '🗡️', '🌙', '⚰️', '👑'];
+
+function pickRandom(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+/**
+ * Picks 1 card during Selection Phase (pick 1 of 3, then pick 1 of 2 passed from right).
+ */
+export function chooseBotDraftPick(bot) {
+  const pool = [...bot.hand];
+  if (!pool.length) return null;
+
+  // Enforce Mind Control if choosing first card or only attack available
+  if (mustPlayAttackFromHand(bot)) {
+    const attacks = pool.filter((c) => c.cardId === 'wound' || c.cardId === 'bite');
+    const chosenAlreadyHasAttack = bot.chosenCards.some(
+      (c) => c.cardId === 'wound' || c.cardId === 'bite'
+    );
+    if (attacks.length > 0 && !chosenAlreadyHasAttack) {
+      return pickRandom(attacks).uid;
+    }
+  }
+
+  const team = getTeamNow(bot);
+  if (team === 'vampires') {
+    const pref = pool.find((c) => c.cardId === 'bite' || c.cardId === 'turned' || c.cardId === 'mist_form');
+    if (pref && Math.random() < 0.72) return pref.uid;
+  } else if (team === 'town' && bot.wounds >= 2) {
+    const pref = pool.find((c) => c.cardId === 'heal' || c.cardId === 'dodge' || c.cardId === 'padding');
+    if (pref) return pref.uid;
+  }
+
+  return pickRandom(pool).uid;
+}
+
+/**
+ * Assigns targets to the bot's 1–2 chosen cards for Play Phase.
+ * Rulebook: "You may only play 1 card on any player, including yourself."
+ */
+export function chooseBotPlayAssignments(bot, room) {
+  const living = room.players.filter((p) => p.alive);
+  const chosen = [...bot.chosenCards];
+  if (!chosen.length || !living.length) return [];
+
+  const myTeam = getTeamNow(bot);
+  const allies = living.filter((p) => {
+    if (p.id === bot.id) return false;
+    return myTeam === 'vampires' && bot.knowsTeammates && getTeamNow(p) === 'vampires';
+  });
+  const allyIds = new Set(allies.map((a) => a.id));
+  const usedTargetIds = new Set();
+  const assignments = [];
+
+  for (const card of chosen) {
+    const def = CARD_DEFS[card.cardId];
+    const available = living.filter(
+      (p) => !usedTargetIds.has(p.id) && (def.allowSelf || p.id !== bot.id)
+    );
+    if (available.length === 0) break;
+
+    const enemies = available.filter((p) => p.id !== bot.id && !allyIds.has(p.id));
+    const isHelpful =
+      card.cardId === 'heal' ||
+      card.cardId === 'dodge' ||
+      card.cardId === 'garlic' ||
+      card.cardId === 'bible' ||
+      card.cardId === 'cross' ||
+      card.cardId === 'padding' ||
+      card.cardId === 'mist_form' ||
+      card.cardId === 'vervain' ||
+      card.cardId === 'daylight' ||
+      card.cardId === 'feed' ||
+      card.cardId === 'bait' ||
+      card.cardId === 'mob' ||
+      card.cardId === 'peace';
+
+    let target;
+    if (isHelpful && available.some((p) => p.id === bot.id)) {
+      target = bot;
+    } else if (isHelpful && allies.length > 0 && available.some((p) => allyIds.has(p.id))) {
+      target = pickRandom(available.filter((p) => allyIds.has(p.id)));
+    } else if (enemies.length > 0) {
+      const bittenEnemy =
+        card.cardId === 'turned' ? enemies.find((p) => p.biteTokens > 0) : null;
+      target = bittenEnemy || pickRandom(enemies);
+    } else {
+      target = pickRandom(available);
+    }
+
+    usedTargetIds.add(target.id);
+    assignments.push({ cardUid: card.uid, targetId: target.id });
+  }
+
+  return assignments;
+}
+
+export function chooseBotPromptAnswer(prompt, player, room) {
+  const living = room.players.filter((p) => p.alive);
+  const others = living.filter((p) => p.id !== player.id);
+
+  if (prompt.type === 'choose_revolver_target' || prompt.type === 'choose_crossbow_target') {
+    const vamp = isVampireNow(player);
+    const pool = others.filter((p) => (vamp ? !isVampireNow(p) : true));
+    const chosen = (pool.length ? pickRandom(pool) : others[0]) || player;
+    return { targetId: chosen.id };
+  }
+
+  if (prompt.type === 'discard_keep_down') {
+    const first = prompt.options?.[0];
+    return first ? { cardUid: first.uid } : { skip: true };
+  }
+
+  if (prompt.type === 'suspicion_flip') {
+    return prompt.options?.length ? { cardUid: prompt.options[0].uid } : { flipRole: true };
+  }
+
+  if (prompt.type === 'choose_heal_type') {
+    // Prioritize Wound if close to lethal; otherwise non-Vampires clear Bite to avoid Turned!
+    if (player.wounds >= 2 || isVampireNow(player)) {
+      return { healTarget: 'wound' };
+    }
+    return { healTarget: 'bite' };
+  }
+
+  if (prompt.type === 'choose_defense') {
+    const first = prompt.options?.[0];
+    if (
+      first &&
+      (player.wounds >= 1 ||
+        prompt.incoming?.bites > 0 ||
+        prompt.incoming?.lethalStakes > 0 ||
+        prompt.incoming?.stakesAsWound > 0)
+    ) {
+      return { cardUid: first.uid };
+    }
+    return { skip: true };
+  }
+
+  return { skip: true };
+}

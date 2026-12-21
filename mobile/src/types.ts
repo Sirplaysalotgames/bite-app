@@ -1,0 +1,235 @@
+export type Role = 'human' | 'hunter' | 'vampire';
+
+export type BiteCardId =
+  | 'bait'
+  | 'bible'
+  | 'bite'
+  | 'cross'
+  | 'crossbow'
+  | 'cure'
+  | 'curse'
+  | 'daylight'
+  | 'dodge'
+  | 'feed'
+  | 'garlic'
+  | 'hallowed_ground'
+  | 'heal'
+  | 'holy_water'
+  | 'mind_control'
+  | 'mist_form'
+  | 'mob'
+  | 'padding'
+  | 'peace'
+  | 'revolver'
+  | 'stake'
+  | 'suspicion'
+  | 'terror'
+  | 'torch'
+  | 'turned'
+  | 'vervain'
+  | 'wound';
+
+export type GamePhase =
+  | 'lobby'
+  | 'daylight_window'
+  | 'select_pick1'
+  | 'select_pick2'
+  | 'pre_resolve'
+  | 'play_phase'
+  | 'resolving_choices'
+  | 'round_end'
+  | 'game_over';
+
+export interface CardInstance {
+  uid: string;
+  cardId: BiteCardId;
+}
+
+export interface PlayAssignment {
+  cardUid: string;
+  targetId: string;
+}
+
+export interface LastSentSummary {
+  round: number;
+  summaryText: string;
+}
+
+export interface RoleDistribution {
+  vampires: number;
+  hunters: number;
+  humans: number;
+}
+
+export interface PlayerView {
+  id: string;
+  name: string;
+  crest: string;
+  isBot: boolean;
+  isHost: boolean;
+  isSelf: boolean;
+  isAlly: boolean;
+  connected: boolean;
+  alive: boolean;
+  wounds: number;
+  biteTokens: number;
+  keepDownCount: number;
+  keepUp: BiteCardId[];
+  roundInstantsReceived: BiteCardId[];
+  roleRevealed: boolean;
+  turnedRevealed: boolean;
+  curedOriginal: boolean;
+  hasSealed: boolean;
+  revealedRole: Role | null;
+  isKnownVampire: boolean;
+  readyForNextRound: boolean;
+}
+
+export interface PromptOption {
+  uid: string;
+  cardId: BiteCardId;
+}
+
+export interface ActionPrompt {
+  id: string;
+  type:
+    | 'choose_revolver_target'
+    | 'choose_crossbow_target'
+    | 'discard_keep_down'
+    | 'suspicion_flip'
+    | 'choose_defense'
+    | 'choose_heal_type';
+  playerId: string;
+  title: string;
+  subtitle: string;
+  allowSelf?: boolean;
+  canFlipRole?: boolean;
+  options?: PromptOption[];
+  healMeta?: { availWounds: number; availBites: number };
+  incoming?: {
+    wounds: number;
+    bites: number;
+    stakesAsWound: number;
+    lethalStakes: number;
+  };
+}
+
+export interface RoundReportEntry {
+  playerId: string;
+  playerName: string;
+  crest: string;
+  beforeWounds: number;
+  afterWounds: number;
+  beforeBites: number;
+  afterBites: number;
+  woundsTaken: number;
+  stakesTaken: number;
+  bitesTaken: number;
+  blockedTotal: number;
+  healsUsed: number;
+  eliminated: boolean;
+  revealedRole: Role | null;
+}
+
+export interface EliminatedNotice {
+  playerId: string;
+  playerName: string;
+  crest: string;
+  role: Role;
+  wasTurned?: boolean;
+  isTurnedHunter?: boolean;
+  stakedVamp?: boolean;
+}
+
+export interface HolyWaterRevealNotice {
+  playerId: string;
+  playerName: string;
+  crest: string;
+  role: Role | null;
+  wasTurned: boolean;
+}
+
+export interface CuredNotice {
+  playerId: string;
+  playerName: string;
+  crest: string;
+  wasOriginal: boolean;
+  nullifiedTurned: boolean;
+}
+
+export interface RoundReport {
+  round: number;
+  events: string[];
+  entries: RoundReportEntry[];
+  newlyEliminated: EliminatedNotice[];
+  holyWaterReveals?: HolyWaterRevealNotice[];
+  curedNotices?: CuredNotice[];
+  vampireCheckMessage: string | null;
+}
+
+export interface FinalPlayerSummary {
+  id: string;
+  name: string;
+  crest: string;
+  role: Role;
+  turnedCount: number;
+  isTurnedHunter: boolean;
+  curedOriginal: boolean;
+  wounds: number;
+  biteTokens: number;
+  alive: boolean;
+  isBot: boolean;
+}
+
+export interface FinalResults {
+  winner: 'vampires' | 'town' | 'turned_hunter' | 'draw';
+  title: string;
+  subtitle: string;
+  roundsPlayed: number;
+  players: FinalPlayerSummary[];
+}
+
+export interface GameStateView {
+  code: string;
+  phase: GamePhase;
+  round: number;
+  deckRemaining: number;
+  daylightActive: boolean;
+  roundPeaceCount: number;
+  roundHolyWaterReveals: HolyWaterRevealNotice[];
+  roundCuredNotices: CuredNotice[];
+  passLeftTargetName: string | null;
+  minPlayers: number;
+  maxPlayers: number;
+  roleDistribution: RoleDistribution | null;
+  turnTimerSeconds: number;
+  turnDeadline: number | null;
+  hostId: string;
+  viewerId: string;
+  isHost: boolean;
+  myRole: Role | null;
+  myIsTurned: boolean;
+  myIsTurnedHunter: boolean;
+  myCuredOriginal: boolean;
+  myKnowsTeammates: boolean;
+  myAlive: boolean;
+  myWounds: number;
+  myBiteTokens: number;
+  myUnderTerror: boolean;
+  myMustPlayAttack: boolean;
+  myHand: CardInstance[];
+  myChosenCards: CardInstance[];
+  myPendingDraftUid: string | null;
+  myPendingPlayAssignments: PlayAssignment[] | null;
+  myKeepDown: CardInstance[];
+  myKeepUp: CardInstance[];
+  myLastSentSummary: LastSentSummary | null;
+  myPrompts: ActionPrompt[];
+  pendingPromptCount: number;
+  myCanPlayDaylight: boolean;
+  myCanPreResolve: boolean;
+  knownAllyIds: string[];
+  players: PlayerView[];
+  lastRoundReport: RoundReport | null;
+  finalResults: FinalResults | null;
+}

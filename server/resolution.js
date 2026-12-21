@@ -1,0 +1,218 @@
+import {
+  CARD_DEFS,
+  getMortalLethalThreshold,
+  getStakeLethalThreshold,
+  getTeamNow,
+  isMortalNow,
+  isTurnedHunter,
+  isVampireNow,
+} from './cards.js';
+
+export function removeKeepDownByUid(player, uid) {
+  const idx = player.keepDown.findIndex((c) => c.uid === uid && c.cardId !== 'turned');
+  if (idx < 0) return null;
+  const [removed] = player.keepDown.splice(idx, 1);
+  return removed;
+}
+
+export function removeKeepDownByType(player, cardId) {
+  const idx = player.keepDown.findIndex((c) => c.cardId === cardId);
+  if (idx < 0) return null;
+  const [removed] = player.keepDown.splice(idx, 1);
+  return removed;
+}
+
+export function getDiscardableKeepDown(player) {
+  return player.keepDown.filter((c) => c.cardId !== 'turned');
+}
+
+/**
+ * Applies regular Wound damage (Wound / Revolver).
+ * - Human (not turned): dies at 3 wounds
+ * - Hunter (not turned): dies at 4 wounds
+ * - Original Vampire (uncured): cannot die from regular Wounds
+ * - Cured Original Vampire: dies at 3 wounds (or +1 more wound if already >=3 when cured)
+ * - Turned Human / Turned Hunter: cannot die from regular Wounds alone (needs Stake!)
+ */
+export function applyWoundDamage(player, amount = 1) {
+  let died = false;
+  for (let i = 0; i < amount; i++) {
+    player.wounds += 1;
+    if (player.role === 'vampire') {
+      if (player.curedOriginal) {
+        if (player.curedNeedsExtraWound) {
+          died = true;
+          player.curedNeedsExtraWound = false;
+        } else if (player.wounds >= 3) {
+          died = true;
+        }
+      }
+    } else if (isMortalNow(player)) {
+      if (player.wounds >= getMortalLethalThreshold(player)) {
+        died = true;
+      }
+    }
+  }
+  return died;
+}
+
+/**
+ * Determines whether an incoming Stake counts as a lethal STAKE on this player
+ * given their wounds AFTER regular wounds this round.
+ * Per rulebook: "A stake received on the same turn as the third wound counts as a STAKE."
+ */
+export function stakeCountsAsLethalStake(player, woundsAfterRegularWounds) {
+  if (!isVampireNow(player)) return false;
+  if (player.role === 'vampire' && player.curedOriginal) return false;
+  return woundsAfterRegularWounds >= getStakeLethalThreshold(player);
+}
+
+/**
+ * Applies a Stake attack (resolves AFTER regular Wounds).
+ */
+export function applyStakeDamage(player) {
+  const woundsBefore = player.wounds;
+  if (stakeCountsAsLethalStake(player, woundsBefore)) {
+    player.wounds += 1;
+    return { died: true, stakedVampire: true };
+  }
+  player.wounds += 1;
+  if (isMortalNow(player)) {
+    if (player.curedNeedsExtraWound) {
+      player.curedNeedsExtraWound = false;
+      return { died: true, stakedVampire: false };
+    }
+    if (player.wounds >= getMortalLethalThreshold(player)) {
+      return { died: true, stakedVampire: false };
+    }
+  }
+  return { died: false, stakedVampire: false };
+}
+
+/**
+ * Returns eligible Keep-Down defense cards for the current attack bucket.
+ * Per rulebook:
+ * - "When a Stake counts as a Wound it can be prevented like a wound or a Stake."
+ * - "When a Stake counts as a STAKE it can only be prevented like a STAKE (Mist Form)."
+ */
+export function getEligibleDefenseCards(
+  player,
+  { wounds, bites, stakesAsWound, lethalStakes },
+  { daylightActive, underTerror }
+) {
+  if (underTerror) return [];
+  const totalWoundLike = wounds + stakesAsWound;
+  const totalStakeLike = stakesAsWound + lethalStakes;
+  const options = [];
+  for (const c of player.keepDown) {
+    if (c.cardId === 'bible' && (totalWoundLike > 0 || bites > 0)) options.push(c);
+    else if (c.cardId === 'padding' && totalWoundLike > 0) options.push(c);
+    else if (c.cardId === 'cross' && bites > 0) options.push(c);
+    else if (c.cardId === 'mist_form' && totalStakeLike > 0 && !daylightActive) options.push(c);
+  }
+  return options;
+}
+
+/**
+ * Feed transfers 1 wound non-lethally (target may exceed 3/4 wounds).
+ */
+export function applyFeedTransfer(fromPlayer, toPlayer) {
+  if (fromPlayer.wounds <= 0) return false;
+  fromPlayer.wounds -= 1;
+  toPlayer.wounds += 1;
+  return true;
+}
+
+/**
+ * Official Rulebook Win Conditions (including Turned Hunter solo team!):
+ * - Turned Hunter wins ONLY if they are the sole survivor (all Humans & Vampires dead).
+ * - Vampires win if all living players are Vampires (no Turned Hunter) AND all Hunters are dead.
+ * - Humans & Hunters win if NO Vampires (Original, Turned Human, or Turned Hunter) remain alive.
+ */
+export function checkWinCondition(players) {
+  const living = players.filter((p) => p.alive);
+  const livingTurnedHunters = living.filter((p) => isTurnedHunter(p));
+  const livingVampires = living.filter((p) => getTeamNow(p) === 'vampires');
+  const livingTown = living.filter((p) => getTeamNow(p) === 'town');
+  const livingHunters = living.filter((p) => p.role === 'hunter' && !isTurnedHunter(p));
+  const livingOrigVamps = living.filter((p) => p.role === 'vampire');
+
+  // Turned Hunter sole-survivor win
+  if (
+    livingTurnedHunters.length > 0 &&
+    livingVampires.length === 0 &&
+    livingTown.length === 0 &&
+    livingTurnedHunters.length === living.length
+  ) {
+    return {
+      winner: 'turned_hunter',
+      title: 'Turned Hunter Wins!',
+      subtitle: 'All Humans and Vampires have fallen. The lone predator survives!',
+    };
+  }
+
+  // Everyone dead
+  if (living.length === 0) {
+    return {
+      winner: 'draw',
+      title: 'Blood Draw',
+      subtitle: 'No soul survived the night.',
+    };
+  }
+
+  // Town wins: zero Vampires (Original, Turned Human, OR Turned Hunter!) remain alive
+  if (
+    livingVampires.length === 0 &&
+    livingTurnedHunters.length === 0 &&
+    livingOrigVamps.length === 0
+  ) {
+    return {
+      winner: 'town',
+      title: 'Humans & Hunters Win!',
+      subtitle: 'All Original Vampires are dead and all Turned players are dead or cured!',
+    };
+  }
+
+  // Vampires win: all living players are Vampires (no Town, no Turned Hunter) AND all Hunters dead
+  if (livingTown.length === 0 && livingTurnedHunters.length === 0 && livingHunters.length === 0) {
+    return {
+      winner: 'vampires',
+      title: 'Vampires Win!',
+      subtitle: 'The Hunters have fallen and every surviving player serves the coven!',
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Automated Vampire Check narrative text run whenever a player dies.
+ */
+export function runVampireCheckSummary(players) {
+  const living = players.filter((p) => p.alive);
+  const livingVampTeam = living.filter((p) => getTeamNow(p) === 'vampires');
+  const livingTurnedHunters = living.filter((p) => isTurnedHunter(p));
+  const allLivingVamps = living.length > 0 && livingVampTeam.length === living.length;
+  const noLivingVamps = livingVampTeam.length === 0 && livingTurnedHunters.length === 0;
+  const outcome = checkWinCondition(players);
+
+  if (outcome) {
+    return `Vampire Check: ${outcome.title}`;
+  }
+  if (allLivingVamps) {
+    return 'Vampire Check: All living players are Vampires, but a threat still stands — game continues.';
+  }
+  if (noLivingVamps) {
+    return 'Vampire Check: All Vampires appear gone, yet the night is not over.';
+  }
+  return 'Vampire Check complete — both mortals and creatures of the night remain. The game continues!';
+}
+
+export function mustPlayAttackFromHand(player) {
+  if (!player.keepUp.some((c) => c.cardId === 'mind_control')) return false;
+  return player.hand.some((c) => c.cardId === 'wound' || c.cardId === 'bite');
+}
+
+export function describeCardShort(cardId) {
+  return CARD_DEFS[cardId]?.name || cardId;
+}

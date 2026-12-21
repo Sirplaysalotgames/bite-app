@@ -1,0 +1,493 @@
+import React from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import QRCode from 'react-native-qrcode-svg';
+import { COLORS, FONTS, SHADOWS } from '../theme';
+import { GameStateView } from '../types';
+import { FiligreeCorner } from '../components/VictorianIcons';
+
+interface LobbyScreenProps {
+  gameState: GameStateView;
+  serverUrl: string;
+  errorMessage: string | null;
+  onAddBot: () => void;
+  onRemoveBot: (botId: string) => void;
+  onSetTimer: (seconds: number) => void;
+  onStartGame: () => void;
+  onLeave: () => void;
+  onOpenRules: () => void;
+}
+
+const TIMER_OPTIONS = [
+  { label: 'Off', value: 0 },
+  { label: '30s', value: 30 },
+  { label: '45s', value: 45 },
+  { label: '60s', value: 60 },
+];
+
+export function LobbyScreen({
+  gameState,
+  serverUrl,
+  errorMessage,
+  onAddBot,
+  onRemoveBot,
+  onSetTimer,
+  onStartGame,
+  onLeave,
+  onOpenRules,
+}: LobbyScreenProps) {
+  const insets = useSafeAreaInsets();
+  const topPad = Math.max(insets.top, 20) + 14;
+  const bottomPad = Math.max(insets.bottom, 16) + 22;
+  const count = gameState.players.length;
+  const canStart = count >= gameState.minPlayers && count <= gameState.maxPlayers;
+  const dist = gameState.roleDistribution;
+  const qrPayload = JSON.stringify({
+    game: 'bite',
+    code: gameState.code,
+    server: serverUrl,
+  });
+
+  return (
+    <LinearGradient colors={['#1D0B15', '#10060C', '#0A0408']} style={styles.root}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingTop: topPad, paddingBottom: bottomPad },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.topRow}>
+          <Pressable onPress={onLeave} style={styles.topBtn}>
+            <Text style={styles.topBtnText}>← LEAVE</Text>
+          </Pressable>
+          <Text style={styles.topTitle}>BITE LOBBY</Text>
+          <Pressable onPress={onOpenRules} style={styles.topBtn}>
+            <Text style={styles.topBtnText}>CODEX ?</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.sealCard}>
+          <View style={styles.cTL} pointerEvents="none">
+            <FiligreeCorner size={16} position="tl" />
+          </View>
+          <View style={styles.cTR} pointerEvents="none">
+            <FiligreeCorner size={16} position="tr" />
+          </View>
+          <View style={styles.cBL} pointerEvents="none">
+            <FiligreeCorner size={16} position="bl" />
+          </View>
+          <View style={styles.cBR} pointerEvents="none">
+            <FiligreeCorner size={16} position="br" />
+          </View>
+
+          <Text style={styles.sealEyebrow}>ROOM CODE</Text>
+          <Text style={styles.sealCode}>{gameState.code}</Text>
+          <Text style={styles.sealUrl}>{serverUrl}</Text>
+
+          <View style={styles.qrWrap}>
+            <QRCode
+              value={qrPayload}
+              size={98}
+              backgroundColor={COLORS.parchment}
+              color="#1A0A12"
+            />
+          </View>
+          <Text style={styles.qrHint}>
+            Friends join with code <Text style={styles.gold}>{gameState.code}</Text> on their own phones
+          </Text>
+        </View>
+
+        {/* Live Secret Role Breakdown */}
+        <View style={styles.distCard}>
+          <Text style={styles.distTitle}>SECRET ROLES AT {count} PLAYERS</Text>
+          {dist ? (
+            <View style={styles.distRow}>
+              <View style={[styles.distPill, { borderColor: '#E0344E' }]}>
+                <Text style={styles.distText}>
+                  🦇 {dist.vampires} Vampire{dist.vampires === 1 ? '' : 's'}
+                </Text>
+              </View>
+              <View style={[styles.distPill, { borderColor: '#E8C55A' }]}>
+                <Text style={styles.distText}>
+                  🗡️ {dist.hunters} Hunter{dist.hunters === 1 ? '' : 's'}
+                </Text>
+              </View>
+              <View style={[styles.distPill, { borderColor: '#9EC1DF' }]}>
+                <Text style={styles.distText}>
+                  🕯️ {dist.humans} Human{dist.humans === 1 ? '' : 's'}
+                </Text>
+              </View>
+            </View>
+          ) : (
+            <Text style={styles.distWait}>
+              Add {Math.max(0, gameState.minPlayers - count)} more player
+              {gameState.minPlayers - count === 1 ? '' : 's'} (3–10 supported)
+            </Text>
+          )}
+        </View>
+
+        {/* Players */}
+        <View style={styles.section}>
+          <View style={styles.sectionHead}>
+            <Text style={styles.sectionTitle}>
+              PLAYERS ({count}/{gameState.maxPlayers})
+            </Text>
+            {gameState.isHost && count < gameState.maxPlayers && (
+              <Pressable onPress={onAddBot} style={styles.addBotBtn}>
+                <Text style={styles.addBotText}>+ SUMMON AI GUEST</Text>
+              </Pressable>
+            )}
+          </View>
+
+          <View style={styles.playerList}>
+            {gameState.players.map((p) => (
+              <View key={p.id} style={styles.playerRow}>
+                <View style={styles.playerCrestWrap}>
+                  <Text style={styles.playerCrest}>{p.crest}</Text>
+                </View>
+                <View style={styles.playerMeta}>
+                  <Text style={styles.playerName}>
+                    {p.name}{' '}
+                    {p.isSelf && <Text style={styles.youTag}>(You)</Text>}
+                  </Text>
+                  <Text style={styles.playerRole}>
+                    {p.isHost ? 'Host' : p.isBot ? 'AI Guest' : 'Connected'}
+                  </Text>
+                </View>
+                {gameState.isHost && p.isBot && (
+                  <Pressable onPress={() => onRemoveBot(p.id)} style={styles.removeBtn}>
+                    <Text style={styles.removeText}>✕</Text>
+                  </Pressable>
+                )}
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {/* Timer */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>ROUND CLOCK</Text>
+          <View style={styles.timerRow}>
+            {TIMER_OPTIONS.map((opt) => {
+              const active = gameState.turnTimerSeconds === opt.value;
+              return (
+                <Pressable
+                  key={opt.value}
+                  disabled={!gameState.isHost}
+                  onPress={() => onSetTimer(opt.value)}
+                  style={[
+                    styles.timerBtn,
+                    active && styles.timerBtnActive,
+                    !gameState.isHost && !active && { opacity: 0.55 },
+                  ]}
+                >
+                  <Text style={[styles.timerBtnText, active && styles.timerBtnTextActive]}>
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {errorMessage && (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          </View>
+        )}
+
+        {gameState.isHost ? (
+          <Pressable
+            onPress={onStartGame}
+            disabled={!canStart}
+            style={({ pressed }) => [
+              styles.startBtn,
+              SHADOWS.crimsonGlow,
+              !canStart && { opacity: 0.45 },
+              pressed && { transform: [{ scale: 0.985 }] },
+            ]}
+          >
+            <Text style={styles.startBtnText}>
+              {canStart
+                ? 'ASSIGN SECRET ROLES & BEGIN'
+                : `NEED ${gameState.minPlayers}+ PLAYERS TO START`}
+            </Text>
+          </Pressable>
+        ) : (
+          <View style={styles.waitingBox}>
+            <Text style={styles.waitingText}>
+              Waiting for the host to deal secret roles and start Bite...
+            </Text>
+          </View>
+        )}
+      </ScrollView>
+    </LinearGradient>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  scroll: {
+    paddingHorizontal: 18,
+    paddingTop: 52,
+    paddingBottom: 34,
+    gap: 16,
+  },
+  topRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  topTitle: {
+    fontFamily: FONTS.display,
+    fontSize: 16,
+    letterSpacing: 2.2,
+    color: COLORS.goldBright,
+  },
+  topBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.goldDim,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(10, 4, 8, 0.6)',
+  },
+  topBtnText: {
+    fontFamily: FONTS.display,
+    fontSize: 10,
+    letterSpacing: 1,
+    color: COLORS.parchmentSoft,
+  },
+  sealCard: {
+    backgroundColor: 'rgba(28, 12, 22, 0.85)',
+    borderWidth: 1.4,
+    borderColor: COLORS.goldHairline,
+    borderRadius: 18,
+    padding: 16,
+    alignItems: 'center',
+    position: 'relative',
+  },
+  cTL: { position: 'absolute', top: 6, left: 6 },
+  cTR: { position: 'absolute', top: 6, right: 6 },
+  cBL: { position: 'absolute', bottom: 6, left: 6 },
+  cBR: { position: 'absolute', bottom: 6, right: 6 },
+  sealEyebrow: {
+    fontFamily: FONTS.display,
+    fontSize: 10,
+    letterSpacing: 2.2,
+    color: COLORS.gold,
+  },
+  sealCode: {
+    fontFamily: FONTS.display,
+    fontSize: 46,
+    letterSpacing: 12,
+    color: COLORS.goldBright,
+    marginTop: 2,
+    paddingLeft: 12,
+  },
+  sealUrl: {
+    fontFamily: FONTS.body,
+    fontSize: 14,
+    color: COLORS.parchmentDim,
+    marginBottom: 10,
+  },
+  qrWrap: {
+    padding: 7,
+    backgroundColor: COLORS.parchment,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: COLORS.gold,
+  },
+  qrHint: {
+    fontFamily: FONTS.bodyItalic,
+    fontSize: 14,
+    color: COLORS.parchmentSoft,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  gold: {
+    color: COLORS.goldBright,
+    fontFamily: FONTS.bodyBold,
+  },
+  distCard: {
+    backgroundColor: 'rgba(139, 18, 40, 0.2)',
+    borderWidth: 1,
+    borderColor: COLORS.goldDim,
+    borderRadius: 12,
+    padding: 11,
+    alignItems: 'center',
+    gap: 8,
+  },
+  distTitle: {
+    fontFamily: FONTS.display,
+    fontSize: 10.5,
+    letterSpacing: 1.4,
+    color: COLORS.gold,
+  },
+  distRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  distPill: {
+    backgroundColor: 'rgba(10, 4, 8, 0.72)',
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  distText: {
+    fontFamily: FONTS.bodyBold,
+    fontSize: 14,
+    color: COLORS.parchment,
+  },
+  distWait: {
+    fontFamily: FONTS.bodyItalic,
+    fontSize: 15,
+    color: COLORS.parchmentSoft,
+  },
+  section: { gap: 9 },
+  sectionHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sectionTitle: {
+    fontFamily: FONTS.display,
+    fontSize: 11.5,
+    letterSpacing: 1.6,
+    color: COLORS.gold,
+  },
+  addBotBtn: {
+    backgroundColor: 'rgba(212, 175, 55, 0.14)',
+    borderWidth: 1,
+    borderColor: COLORS.goldHairline,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  addBotText: {
+    fontFamily: FONTS.display,
+    fontSize: 9.5,
+    letterSpacing: 0.8,
+    color: COLORS.goldBright,
+  },
+  playerList: { gap: 7 },
+  playerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    backgroundColor: 'rgba(18, 8, 14, 0.85)',
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.22)',
+    borderRadius: 11,
+    padding: 9,
+  },
+  playerCrestWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(139, 18, 40, 0.28)',
+    borderWidth: 1,
+    borderColor: COLORS.goldDim,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playerCrest: { fontSize: 18 },
+  playerMeta: { flex: 1 },
+  playerName: {
+    fontFamily: FONTS.display,
+    fontSize: 13.5,
+    color: COLORS.parchment,
+  },
+  youTag: {
+    fontFamily: FONTS.bodyItalic,
+    fontSize: 14,
+    color: COLORS.goldBright,
+  },
+  playerRole: {
+    fontFamily: FONTS.body,
+    fontSize: 13.5,
+    color: COLORS.parchmentDim,
+  },
+  removeBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(209, 75, 89, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removeText: { color: COLORS.danger, fontSize: 13 },
+  timerRow: { flexDirection: 'row', gap: 8 },
+  timerBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.25)',
+    backgroundColor: 'rgba(18, 8, 14, 0.8)',
+    alignItems: 'center',
+  },
+  timerBtnActive: {
+    borderColor: COLORS.goldBright,
+    backgroundColor: 'rgba(139, 18, 40, 0.4)',
+  },
+  timerBtnText: {
+    fontFamily: FONTS.display,
+    fontSize: 12,
+    color: COLORS.parchmentDim,
+  },
+  timerBtnTextActive: { color: COLORS.goldBright },
+  errorBox: {
+    backgroundColor: 'rgba(184, 29, 56, 0.24)',
+    borderWidth: 1,
+    borderColor: COLORS.danger,
+    borderRadius: 10,
+    padding: 10,
+  },
+  errorText: {
+    fontFamily: FONTS.body,
+    fontSize: 15,
+    color: '#FFD7DC',
+    textAlign: 'center',
+  },
+  startBtn: {
+    backgroundColor: COLORS.crimson,
+    borderWidth: 1.5,
+    borderColor: COLORS.gold,
+    borderRadius: 14,
+    paddingVertical: 15,
+    alignItems: 'center',
+  },
+  startBtnText: {
+    fontFamily: FONTS.display,
+    fontSize: 13.5,
+    letterSpacing: 1.8,
+    color: COLORS.parchment,
+  },
+  waitingBox: {
+    backgroundColor: 'rgba(28, 12, 22, 0.85)',
+    borderWidth: 1,
+    borderColor: COLORS.goldDim,
+    borderRadius: 12,
+    padding: 14,
+    alignItems: 'center',
+  },
+  waitingText: {
+    fontFamily: FONTS.bodyItalic,
+    fontSize: 16,
+    color: COLORS.parchmentSoft,
+    textAlign: 'center',
+  },
+});

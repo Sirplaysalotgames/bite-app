@@ -1,0 +1,20 @@
+{
+  "name": "bite-server",
+  "version": "1.0.0",
+  "description": "Authoritative WebSocket multiplayer server for Bite — a 3–10 player secret-role card drafting game.",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "test": "node test-engine.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  }
+}
