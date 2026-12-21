@@ -69,9 +69,13 @@ export function chooseBotPlayAssignments(bot, room) {
 
   for (const card of chosen) {
     const def = CARD_DEFS[card.cardId];
-    const available = living.filter(
+    let available = living.filter(
       (p) => !usedTargetIds.has(p.id) && (def.allowSelf || p.id !== bot.id)
     );
+    // Prevent soft-lock when few living players remain (e.g., 2 players left and card #2 has allowSelf: false)
+    if (available.length === 0) {
+      available = living.filter((p) => !usedTargetIds.has(p.id));
+    }
     if (available.length === 0) break;
 
     const enemies = available.filter((p) => p.id !== bot.id && !allyIds.has(p.id));
@@ -119,6 +123,23 @@ export function chooseBotPromptAnswer(prompt, player, room) {
     const pool = others.filter((p) => (vamp ? !isVampireNow(p) : true));
     const chosen = (pool.length ? pickRandom(pool) : others[0]) || player;
     return { targetId: chosen.id };
+  }
+
+  if (prompt.type === 'choose_mob_discard') {
+    const opts = prompt.options || [];
+    if (opts.length <= 1) return opts[0] ? { cardUid: opts[0].uid } : { skip: true };
+    const mustAttack = mustPlayAttackFromHand({ ...player, hand: player.chosenCards });
+    const team = getTeamNow(player);
+    // Score each card to KEEP; discard the lowest-scored one
+    const keepScore = (opt) => {
+      if (mustAttack && (opt.cardId === 'wound' || opt.cardId === 'bite')) return 100;
+      if (team === 'vampires' && (opt.cardId === 'bite' || opt.cardId === 'turned' || opt.cardId === 'mist_form')) return 80;
+      if (team === 'town' && player.wounds >= 2 && (opt.cardId === 'heal' || opt.cardId === 'dodge' || opt.cardId === 'padding')) return 80;
+      if (opt.cardId === 'heal' || opt.cardId === 'dodge' || opt.cardId === 'stake' || opt.cardId === 'cure') return 55;
+      return 30 + Math.random() * 10;
+    };
+    const sorted = [...opts].sort((a, b) => keepScore(a) - keepScore(b));
+    return { cardUid: sorted[0].uid };
   }
 
   if (prompt.type === 'discard_keep_down') {

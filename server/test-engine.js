@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { chooseBotPlayAssignments } from './bots.js';
 import {
   CARD_DEFS,
   EXPECTED_DECK_TOTAL,
@@ -381,7 +382,7 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   gm6.startGame(r6.code, h6);
   const [pa, pb, pc] = r6.players;
 
-  // Case 12a: Single holder plays Mob -> MUST advance immediately to play_phase with 1 card each
+  // Case 12a: Single holder plays Mob -> enters mob_discard so EACH player chooses which card to discard!
   pa.keepDown = [{ uid: 'mob1', cardId: 'mob' }];
   pb.keepDown = [];
   pc.keepDown = [];
@@ -390,16 +391,24 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   }
   r6.phase = 'pre_resolve';
   r6.preResolveDoneIds = [];
+  r6.mobTriggered = false;
   gm6.triggerKeepDown(r6.code, pa.id, 'mob');
-  assert.equal(r6.phase, 'play_phase', 'Playing last Mob must advance pre_resolve -> play_phase');
-  assert.equal(pa.chosenCards.length, 1, 'Mob trims chosen cards to 1');
-  assert.equal(pb.chosenCards.length, 1);
+  assert.equal(r6.phase, 'mob_discard', 'Playing Mob must let each player choose which card to discard');
+  assert.equal(r6.pendingPrompts.length, 3, 'All 3 living players receive Mob discard prompt');
+  for (const pr of [...r6.pendingPrompts]) {
+    const pickUid = pr.playerId === pa.id ? `c1_${pa.id}` : `c2_${pr.playerId}`;
+    gm6.submitPromptChoice(r6.code, pr.playerId, pr.id, { cardUid: pickUid });
+  }
+  assert.equal(r6.phase, 'play_phase', 'After all Mob discards, advances to play_phase');
+  assert.equal(pa.chosenCards[0].cardId, 'garlic', 'Player A kept their chosen card (garlic)');
+  assert.equal(pb.chosenCards[0].cardId, 'dodge', 'Player B kept their chosen card (dodge)');
 
   // Case 12b: Two holders (Bait + Vervain) — first plays Bait (waits for second), second plays Vervain -> advances!
   pa.keepDown = [{ uid: 'bait1', cardId: 'bait' }];
   pb.keepDown = [{ uid: 'verv1', cardId: 'vervain' }];
   r6.phase = 'pre_resolve';
   r6.preResolveDoneIds = [];
+  r6.mobTriggered = false;
   gm6.triggerKeepDown(r6.code, pa.id, 'bait');
   assert.equal(r6.phase, 'pre_resolve', 'Should wait for second holder who still has Vervain');
   assert.equal(gm6.getPlayerView(r6, pa.id).myCanPreResolve, false, 'Player A modal closes after last trigger');
@@ -409,25 +418,58 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(r6.baitTargetId, pa.id);
   assert.equal(r6.vervainBlockedBites, true);
 
-  // Case 12c: Holder with Bait + Mob plays Bait -> stays open; plays Mob -> advances!
+  // Case 12c: Holder with Bait + Mob plays Bait -> stays open; plays Mob -> enters mob_discard!
   pa.keepDown = [{ uid: 'bait2', cardId: 'bait' }, { uid: 'mob2', cardId: 'mob' }];
   pb.keepDown = [];
+  for (const pl of [pa, pb, pc]) {
+    pl.chosenCards = [{ uid: `m1_${pl.id}`, cardId: 'heal' }, { uid: `m2_${pl.id}`, cardId: 'wound' }];
+  }
   r6.phase = 'pre_resolve';
   r6.preResolveDoneIds = [];
+  r6.mobTriggered = false;
   gm6.triggerKeepDown(r6.code, pa.id, 'bait');
   assert.equal(r6.phase, 'pre_resolve', 'Player A still holds Mob so stays in pre_resolve');
   assert.equal(gm6.getPlayerView(r6, pa.id).myCanPreResolve, true);
   gm6.triggerKeepDown(r6.code, pa.id, 'mob');
-  assert.equal(r6.phase, 'play_phase', 'Advances after playing second/final trigger card');
+  assert.equal(r6.phase, 'mob_discard', 'Enters mob_discard after playing final trigger card (Mob)');
+  for (const pr of [...r6.pendingPrompts]) {
+    gm6.submitPromptChoice(r6.code, pr.playerId, pr.id, { cardUid: pr.options[0].uid });
+  }
+  assert.equal(r6.phase, 'play_phase', 'Advances to play_phase after all Mob discards complete');
 
   // Case 12d: Cursed holder burns Vervain to remove Curse during pre_resolve -> advances!
   pa.keepDown = [{ uid: 'verv2', cardId: 'vervain' }];
   pa.keepUp = [{ uid: 'cur1', cardId: 'curse' }];
   r6.phase = 'pre_resolve';
   r6.preResolveDoneIds = [];
+  r6.mobTriggered = false;
   gm6.triggerKeepDown(r6.code, pa.id, 'vervain_curse');
   assert.equal(pa.keepUp.length, 0, 'Curse removed');
   assert.equal(r6.phase, 'play_phase', 'Burning last Vervain for Curse during pre_resolve must advance');
+}
+
+// 14. Verify bot never soft-locks with 2 living players & 2 allowSelf:false cards, and Cursed self-Peace resolves cleanly
+{
+  const gm8 = new GameManager(() => {});
+  const { room: r8, playerId: h8 } = gm8.createRoom({ hostName: 'Cursed', crest: '🦇' });
+  gm8.joinRoom({ code: r8.code, name: 'Bot', crest: '🕯️' });
+  gm8.joinRoom({ code: r8.code, name: 'Dead', crest: '🗡️' });
+  gm8.startGame(r8.code, h8);
+  const [cu, bot, dead] = r8.players;
+  dead.alive = false;
+  cu.role = 'human'; cu.keepUp = [{ uid: 'cu_x', cardId: 'curse' }]; cu.wounds = 1; cu.biteTokens = 0;
+  bot.role = 'vampire'; bot.isBot = true; bot.wounds = 0; bot.biteTokens = 0;
+  r8.phase = 'play_phase';
+  cu.chosenCards = [{ uid: 'p8', cardId: 'peace' }, { uid: 'g8', cardId: 'garlic' }];
+  bot.chosenCards = [{ uid: 'b8', cardId: 'bite' }, { uid: 't8', cardId: 'turned' }];
+  const botAssigns = chooseBotPlayAssignments(bot, r8);
+  assert.equal(botAssigns.length, 2, 'Bot MUST assign both cards even when only 2 living players remain');
+  const r1 = gm8.submitPlayCards(r8.code, cu.id, [{ cardUid: 'p8', targetId: cu.id }, { cardUid: 'g8', targetId: bot.id }]);
+  const r2 = gm8.submitPlayCards(r8.code, bot.id, botAssigns);
+  assert.equal(r1.ok, true);
+  assert.equal(r2.ok, true);
+  assert.equal(r8.phase, 'round_end', 'Cursed self-Peace + bot plays resolve cleanly without stalling');
+  assert.equal(cu.wounds, 1, 'Cursed player did NOT benefit from Peace');
 }
 
 // 13. Verify Holy Water reveals & Cure notices broadcast to ALL players (without leaking Hunter role)

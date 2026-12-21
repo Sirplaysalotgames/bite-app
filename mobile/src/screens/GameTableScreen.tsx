@@ -63,6 +63,7 @@ function getPromptHeaderCardId(prompt: ActionPrompt): BiteCardId | null {
   if (prompt.type === 'choose_crossbow_target') return 'crossbow';
   if (prompt.type === 'choose_heal_type') return 'heal';
   if (prompt.type === 'suspicion_flip') return 'suspicion';
+  if (prompt.type === 'choose_mob_discard') return 'mob';
   if (prompt.type === 'discard_keep_down') {
     const t = prompt.title.toLowerCase();
     if (t.includes('torch')) return 'torch';
@@ -442,6 +443,10 @@ export function GameTableScreen({
             )
           ) : gameState.phase === 'pre_resolve' ? (
             <Text style={styles.promptText}>Checking Bait / Mob / Vervain triggers...</Text>
+          ) : gameState.phase === 'mob_discard' ? (
+            <Text style={styles.promptText}>
+              MOB! Choose 1 drafted card to discard ({gameState.pendingPromptCount} remaining)...
+            </Text>
           ) : gameState.phase === 'play_phase' ? (
             playLocked ? (
               <View style={styles.lockedRow}>
@@ -459,7 +464,11 @@ export function GameTableScreen({
             )
           ) : (
             <Text style={styles.promptText}>
-              Resolving round choices ({gameState.pendingPromptCount} remaining)...
+              Resolving round choices
+              {gameState.pendingPromptNames && gameState.pendingPromptNames.length > 0
+                ? ` — waiting on ${gameState.pendingPromptNames.join(', ')}`
+                : ` (${gameState.pendingPromptCount} remaining)`}
+              ...
             </Text>
           )}
         </View>
@@ -986,6 +995,7 @@ export function GameTableScreen({
               )}
 
               {(activePrompt.type === 'discard_keep_down' ||
+                activePrompt.type === 'choose_mob_discard' ||
                 activePrompt.type === 'suspicion_flip' ||
                 activePrompt.type === 'choose_defense') && (
                 <View style={styles.choiceList}>

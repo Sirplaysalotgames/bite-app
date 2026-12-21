@@ -601,13 +601,8 @@ export class GameManager {
       if (!card) return { error: 'You do not hold Mob.' };
       this.discardCard(room, card);
       room.mobTriggered = true;
-      for (const pl of room.players.filter((x) => x.alive)) {
-        while (pl.chosenCards.length > 1) {
-          this.discardCard(room, pl.chosenCards.pop());
-        }
-      }
       room.roundEvents.push(
-        `🔥 ${p.name} rallied a Mob — all players discarded down to 1 chosen card!`
+        `🔥 ${p.name} rallied a Mob — each player must choose 1 card to discard!`
       );
     } else if (action === 'vervain_round') {
       const card = removeKeepDownByType(p, 'vervain');
@@ -657,11 +652,38 @@ export class GameManager {
     if (room.phase !== 'pre_resolve') return;
     const holders = room.players.filter((p) => p.alive && this.hasPreResolveCard(p));
     if (holders.every((p) => room.preResolveDoneIds.includes(p.id))) {
-      this.beginPlayPhase(room);
+      if (room.mobTriggered && room.players.some((p) => p.alive && p.chosenCards.length > 1)) {
+        this.beginMobDiscard(room);
+      } else {
+        this.beginPlayPhase(room);
+      }
     } else {
       room.updatedAt = Date.now();
       this.emit(room);
     }
+  }
+
+  beginMobDiscard(room) {
+    room.phase = 'mob_discard';
+    room.pendingPrompts = [];
+    for (const pl of room.players.filter((p) => p.alive && p.chosenCards.length > 1)) {
+      room.pendingPrompts.push({
+        id: crypto.randomUUID(),
+        type: 'choose_mob_discard',
+        playerId: pl.id,
+        title: 'Mob!',
+        subtitle: 'Choose 1 of your drafted cards to discard (keep the other).',
+        options: pl.chosenCards.map((c) => ({ uid: c.uid, cardId: c.cardId })),
+      });
+    }
+    if (room.pendingPrompts.length === 0) {
+      this.beginPlayPhase(room);
+      return;
+    }
+    room.updatedAt = Date.now();
+    this.armTurnTimer(room);
+    this.scheduleBotPromptAnswers(room);
+    this.emit(room);
   }
 
   skipPreResolve(code, playerId) {
@@ -1124,7 +1146,9 @@ export class GameManager {
 
   submitPromptChoice(code, playerId, promptId, choice) {
     const room = this.rooms.get(code);
-    if (!room || room.phase !== 'resolving_choices') return { error: 'No pending choice.' };
+    if (!room || (room.phase !== 'resolving_choices' && room.phase !== 'mob_discard')) {
+      return { error: 'No pending choice.' };
+    }
     const idx = room.pendingPrompts.findIndex(
       (pr) => pr.id === promptId && pr.playerId === playerId
     );
@@ -1132,6 +1156,24 @@ export class GameManager {
     const [prompt] = room.pendingPrompts.splice(idx, 1);
     const player = room.players.find((p) => p.id === playerId);
     if (!player) return { ok: false };
+
+    if (prompt.type === 'choose_mob_discard') {
+      const cardIdx = player.chosenCards.findIndex((c) => c.uid === choice?.cardUid);
+      const safeIdx = cardIdx >= 0 ? cardIdx : 0;
+      const [removed] = player.chosenCards.splice(safeIdx, 1);
+      if (removed) this.discardCard(room, removed);
+      while (player.chosenCards.length > 1) {
+        this.discardCard(room, player.chosenCards.pop());
+      }
+      if (room.pendingPrompts.length === 0) {
+        this.clearTurnTimeout(room);
+        this.beginPlayPhase(room);
+      } else {
+        room.updatedAt = Date.now();
+        this.emit(room);
+      }
+      return { ok: true };
+    }
 
     if (prompt.type === 'choose_revolver_target') {
       const target = room.players.find((p) => p.id === choice?.targetId && p.alive);
@@ -1214,7 +1256,8 @@ export class GameManager {
       }
     } else if (prompt.type === 'choose_heal_type') {
       const b = room.pendingAttacks.get(player.id);
-      if (b && b.healsRemaining > 0) {
+      const playerCursed = player.keepUp.some((c) => c.cardId === 'curse');
+      if (b && b.healsRemaining > 0 && !playerCursed) {
         const picked = choice?.healTarget === 'bite' ? 'bite' : 'wound';
         b.healChoices.push(picked);
         b.healsRemaining -= 1;
@@ -1223,19 +1266,16 @@ export class GameManager {
         );
         // If player has ANOTHER heal left and still has both wounds & bites to pick from, queue next prompt!
         if (b.healsRemaining > 0) {
-          const isCursed = player.keepUp.some((c) => c.cardId === 'curse');
-          if (!isCursed) {
-            const avail = this.computeAvailableHealTargets(player, b);
-            if (avail.availWounds > 0 && avail.availBites > 0) {
-              room.pendingPrompts.push({
-                id: crypto.randomUUID(),
-                type: 'choose_heal_type',
-                playerId: player.id,
-                title: `Choose Heal (${b.healsRemaining} left)`,
-                subtitle: `You have ${avail.availWounds} Wound(s) and ${avail.availBites} Bite(s). Remove/prevent which?`,
-                healMeta: avail,
-              });
-            }
+          const avail = this.computeAvailableHealTargets(player, b);
+          if (avail.availWounds > 0 && avail.availBites > 0) {
+            room.pendingPrompts.push({
+              id: crypto.randomUUID(),
+              type: 'choose_heal_type',
+              playerId: player.id,
+              title: `Choose Heal (${b.healsRemaining} left)`,
+              subtitle: `You have ${avail.availWounds} Wound(s) and ${avail.availBites} Bite(s). Remove/prevent which?`,
+              healMeta: avail,
+            });
           }
         }
       }
@@ -1603,6 +1643,13 @@ export class GameManager {
         }
         if (room.phase === 'select_pick1') this.resolveDraftPick1AndPassLeft(room);
         else this.resolveDraftPick2(room);
+      } else if (room.phase === 'mob_discard') {
+        for (const pr of [...room.pendingPrompts]) {
+          const pl = room.players.find((x) => x.id === pr.playerId);
+          if (pl) {
+            this.submitPromptChoice(room.code, pl.id, pr.id, chooseBotPromptAnswer(pr, pl, room));
+          }
+        }
       } else if (room.phase === 'play_phase') {
         for (const p of room.players.filter((pl) => pl.alive)) {
           if (!p.pendingPlayAssignments) {
@@ -1655,7 +1702,7 @@ export class GameManager {
       const p = room.players.find((pl) => pl.id === prompt.playerId);
       if (!p || !p.isBot) continue;
       this.schedule(room, 550 + Math.floor(Math.random() * 600), () => {
-        if (room.phase !== 'resolving_choices') return;
+        if (room.phase !== 'resolving_choices' && room.phase !== 'mob_discard') return;
         if (!room.pendingPrompts.some((pr) => pr.id === prompt.id)) return;
         this.submitPromptChoice(room.code, p.id, prompt.id, chooseBotPromptAnswer(prompt, p, room));
       });
@@ -1769,6 +1816,13 @@ export class GameManager {
       myLastSentSummary: viewer ? viewer.lastSentSummary : null,
       myPrompts: room.pendingPrompts.filter((pr) => pr.playerId === viewerId),
       pendingPromptCount: room.pendingPrompts.length,
+      pendingPromptNames: Array.from(
+        new Set(
+          room.pendingPrompts
+            .map((pr) => room.players.find((pl) => pl.id === pr.playerId)?.name)
+            .filter(Boolean)
+        )
+      ),
       myCanPlayDaylight: Boolean(
         room.phase === 'daylight_window' &&
           viewer?.alive &&

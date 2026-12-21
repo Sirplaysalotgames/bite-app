@@ -35,6 +35,7 @@ export type GamePhase =
   | 'select_pick1'
   | 'select_pick2'
   | 'pre_resolve'
+  | 'mob_discard'
   | 'play_phase'
   | 'resolving_choices'
   | 'round_end'
@@ -96,6 +97,7 @@ export interface ActionPrompt {
     | 'choose_revolver_target'
     | 'choose_crossbow_target'
     | 'discard_keep_down'
+    | 'choose_mob_discard'
     | 'suspicion_flip'
     | 'choose_defense'
     | 'choose_heal_type';
@@ -226,6 +228,7 @@ export interface GameStateView {
   myLastSentSummary: LastSentSummary | null;
   myPrompts: ActionPrompt[];
   pendingPromptCount: number;
+  pendingPromptNames?: string[];
   myCanPlayDaylight: boolean;
   myCanPreResolve: boolean;
   knownAllyIds: string[];
