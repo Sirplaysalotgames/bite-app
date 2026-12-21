@@ -2,6 +2,7 @@
   "expo": {
     "name": "Bite",
     "slug": "bite",
+    "owner": "pendragon360",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -31,6 +32,9 @@
       },
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
+      ],
+      "permissions": [
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
     },
     "web": {
@@ -48,6 +52,11 @@
           "enableBackgroundPlayback": false
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "36e04dc5-a7b9-4718-8250-f0bf2ac9006b"
+      }
+    }
   }
 }
