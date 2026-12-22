@@ -122,7 +122,8 @@ export default function App() {
         prev &&
         prev.code === gs.code &&
         prev.phase === 'select_pick1' &&
-        gs.phase === 'select_pick2'
+        gs.phase === 'select_pick2' &&
+        !gs.myIsRisenRevenant
       ) {
         const livingPlayers = gs.players.filter((p) => p.alive);
         const myIdx = livingPlayers.findIndex((p) => p.id === gs.viewerId);

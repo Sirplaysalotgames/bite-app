@@ -462,7 +462,9 @@ export function GameTableScreen({
             draftLocked ? (
               <View style={styles.lockedRow}>
                 <Text style={styles.lockedText}>
-                  1st card picked ({sealedCount}/{livingCount}) — waiting to pass Left...
+                  {gameState.myIsRisenRevenant
+                    ? `1st card picked (${sealedCount}/${livingCount}) — waiting to pick 2nd...`
+                    : `1st card picked (${sealedCount}/${livingCount}) — waiting to pass Left...`}
                 </Text>
                 <Pressable onPress={onUnselectDraftPick} style={styles.unsealBtn}>
                   <Text style={styles.unsealText}>Undo</Text>
@@ -470,8 +472,9 @@ export function GameTableScreen({
               </View>
             ) : (
               <Text style={styles.promptText}>
-                SELECTION 1/2: Keep 1 of 3 cards, pass 2 Left ← to{' '}
-                {gameState.passLeftTargetName || 'neighbor'}
+                {gameState.myIsRisenRevenant
+                  ? 'REVENANT DRAFT 1/2: Pick 1 of 3 cards (no passing — you keep the other 2)'
+                  : `SELECTION 1/2: Keep 1 of 3 cards, pass 2 Left ← to ${gameState.passLeftTargetName || 'neighbor'}`}
               </Text>
             )
           ) : gameState.phase === 'select_pick2' ? (
@@ -486,7 +489,9 @@ export function GameTableScreen({
               </View>
             ) : (
               <Text style={styles.promptText}>
-                SELECTION 2/2: Keep 1 of 2 passed cards (last card discarded)
+                {gameState.myIsRisenRevenant
+                  ? 'REVENANT DRAFT 2/2: Pick 1 of your remaining 2 cards (3rd discarded)'
+                  : 'SELECTION 2/2: Keep 1 of 2 passed cards (last card discarded)'}
               </Text>
             )
           ) : gameState.phase === 'pre_resolve' ? (
@@ -691,7 +696,9 @@ export function GameTableScreen({
               {draftLocked
                 ? `AWAITING ${livingCount - sealedCount} PLAYER${livingCount - sealedCount === 1 ? '' : 'S'}...`
                 : gameState.phase === 'select_pick1'
-                  ? 'KEEP 1 CARD & PASS 2 LEFT ←'
+                  ? gameState.myIsRisenRevenant
+                    ? 'KEEP 1ST OF 3 CARDS'
+                    : 'KEEP 1 CARD & PASS 2 LEFT ←'
                   : 'KEEP 2ND CARD & DISCARD LAST'}
             </Text>
           </Pressable>

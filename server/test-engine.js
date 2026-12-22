@@ -874,4 +874,76 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   );
 }
 
+// 21. Verify risen Revenant draw-3, keep-2, discard-3rd (no passing into main ring) & regular play rules
+{
+  const gmD = new GameManager(() => {});
+  const { room: rd, playerId: hd } = gmD.createRoom({ hostName: 'RevD', crest: '🦇' });
+  gmD.joinRoom({ code: rd.code, name: 'VampD', crest: '🍷' });
+  gmD.joinRoom({ code: rd.code, name: 'HunD', crest: '🗡️' });
+  gmD.joinRoom({ code: rd.code, name: 'HumD', crest: '🕯️' });
+  gmD.setExpansion(rd.code, hd, { revenantEnabled: true });
+  gmD.startGame(rd.code, hd);
+
+  const [rev, vamp, hun, hum] = rd.players;
+  rev.role = 'revenant'; rev.revenantRisen = true; rev.revenantFinalDead = false; rev.alive = true;
+  vamp.role = 'vampire'; hun.role = 'hunter'; hum.role = 'human';
+
+  gmD.beginSelectionPick1(rd);
+  assert.equal(rd.phase, 'select_pick1');
+  assert.equal(rev.hand.length, 3, 'Risen Revenant draws 3 cards from Revenant deck');
+  assert.ok(rev.hand.every((c) => c.uid.startsWith('rev_')), 'All 3 Revenant cards come from Revenant deck');
+  assert.ok(
+    [vamp, hun, hum].every((pl) => pl.hand.every((c) => !c.uid.startsWith('rev_'))),
+    'Main players draw only from main deck'
+  );
+
+  const revOriginalUids = rev.hand.map((c) => c.uid);
+  const [rPick1, rPick2, rDiscard] = revOriginalUids;
+  const vampView = gmD.getPlayerView(rd, vamp.id);
+  const revView = gmD.getPlayerView(rd, rev.id);
+  assert.equal(revView.passLeftTargetName, null, 'Risen Revenant has no pass-left target');
+  assert.equal(revView.passFromName, null, 'Risen Revenant has no pass-from neighbor');
+  assert.notEqual(vampView.passLeftTargetName, rev.name, 'Main ring skips risen Revenant when passing');
+
+  // Pick 1
+  gmD.submitDraftPick(rd.code, rev.id, rPick1);
+  gmD.submitDraftPick(rd.code, vamp.id, vamp.hand[0].uid);
+  gmD.submitDraftPick(rd.code, hun.id, hun.hand[0].uid);
+  gmD.submitDraftPick(rd.code, hum.id, hum.hand[0].uid);
+  assert.equal(rd.phase, 'select_pick2');
+  assert.deepEqual(
+    rev.hand.map((c) => c.uid).sort(),
+    [rPick2, rDiscard].sort(),
+    'Risen Revenant keeps their own remaining 2 cards (not passed)'
+  );
+  assert.ok(
+    [vamp, hun, hum].every((pl) => pl.hand.every((c) => !c.uid.startsWith('rev_'))),
+    'No Revenant cards leaked into main player ring'
+  );
+
+  // Pick 2 (keep 2nd, discard 3rd to revenantDiscard)
+  const prevRevDiscardLen = rd.revenantDiscard.length;
+  gmD.submitDraftPick(rd.code, rev.id, rPick2);
+  gmD.submitDraftPick(rd.code, vamp.id, vamp.hand[0].uid);
+  gmD.submitDraftPick(rd.code, hun.id, hun.hand[0].uid);
+  gmD.submitDraftPick(rd.code, hum.id, hum.hand[0].uid);
+  assert.equal(rev.chosenCards.length, 2, 'Risen Revenant plays 2 chosen cards');
+  assert.deepEqual(rev.chosenCards.map((c) => c.uid), [rPick1, rPick2]);
+  assert.equal(rd.revenantDiscard.length, prevRevDiscardLen + 1, '3rd Revenant card discarded to Revenant discard pile');
+  assert.equal(rd.revenantDiscard[rd.revenantDiscard.length - 1].uid, rDiscard);
+
+  // Regular play rules: cannot play both cards on the same target
+  rd.phase = 'play_phase';
+  const dupAttempt = gmD.submitPlayCards(rd.code, rev.id, [
+    { cardUid: rPick1, targetId: vamp.id },
+    { cardUid: rPick2, targetId: vamp.id },
+  ]);
+  assert.ok(dupAttempt.error, 'Regular rule enforced: risen Revenant cannot play 2 cards on same player');
+  const validAttempt = gmD.submitPlayCards(rd.code, rev.id, [
+    { cardUid: rPick1, targetId: vamp.id },
+    { cardUid: rPick2, targetId: hun.id },
+  ]);
+  assert.equal(validAttempt.ok, true, 'Risen Revenant plays 2 cards on 2 different players');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

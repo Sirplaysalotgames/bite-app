@@ -113,7 +113,7 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
             <View style={[styles.howBox, { borderColor: 'rgba(63, 168, 101, 0.45)', backgroundColor: 'rgba(26, 68, 42, 0.24)' }]}>
               <Text style={styles.howBody}>
                 • Adds <Text style={styles.gold}>+4 Daylight</Text> cards to the main deck (109 total) and replaces <Text style={styles.gold}>1 Human</Text> with the <Text style={styles.gold}>Revenant</Text>.{'\n'}
-                • <Text style={styles.gold}>Revenant goal:</Text> Die once (3 wounds) to rise, shuffle the <Text style={styles.gold}>Remains</Text> into the main deck, and play from the 47-card Revenant Deck. If the player holding the <Text style={styles.gold}>Remains</Text> dies, the <Text style={styles.gold}>Revenant WINS!</Text>{'\n'}
+                • <Text style={styles.gold}>Revenant goal:</Text> Die once (3 wounds) to rise, shuffle the <Text style={styles.gold}>Remains</Text> into the main deck, and play from the 47-card Revenant Deck (draw 3, choose 2 to play, discard the 3rd — no passing; regular play rules apply). If the player holding the <Text style={styles.gold}>Remains</Text> dies, the <Text style={styles.gold}>Revenant WINS!</Text>{'\n'}
                 • <Text style={styles.gold}>Killing the Revenant:</Text> Cannot be healed. Can only be wounded by the <Text style={styles.gold}>Remains</Text> holder playing a successful <Text style={styles.gold}>Daylight</Text> card (dies at <Text style={styles.gold}>5 wounds</Text>).
               </Text>
             </View>
