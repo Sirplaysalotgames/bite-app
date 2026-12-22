@@ -381,9 +381,9 @@ export const CARD_DEFS = {
     category: 'Status',
     accent: '#B81D38',
     badge: '1ST • TURN',
-    summary: 'If bitten (already or same round), secretly turns Vampire!',
+    summary: 'If you began the round bitten, secretly turns Vampire!',
     detail:
-      'Keep face-down. If you have a Bite token (or receive one this round) and no Cure cancels it, you are secretly Turned! Turned Hunters become a solo team needing 4 wounds + Stake to kill.',
+      'Keep face-down. If you began the round with a Bite token (and still have it, with no Cure canceling it), you are secretly Turned! Max 1 Turned card face-down at a time. Turned Hunters become a solo team needing 4 wounds + Stake to kill.',
     storeMode: 'instant',
     allowSelf: false,
   },

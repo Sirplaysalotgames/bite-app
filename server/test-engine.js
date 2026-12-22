@@ -104,8 +104,10 @@ assert.ok(
   'Must reject playing both cards on 1 player'
 );
 
-// Same-round Bite + Turned test!
+// Player who begins the round with 0 Bite tokens CANNOT be Turned by same-round Bite + Turned!
 elena.biteTokens = 0;
+elena.turnedCount = 0;
+elena.keepDown = [];
 host.chosenCards = [
   { uid: 'b_same', cardId: 'bite' },
   { uid: 'w_dummy', cardId: 'wound' },
@@ -130,8 +132,28 @@ gm.submitPlayCards(room.code, elena.id, [
   { cardUid: 'h_dummy', targetId: van.id },
   { cardUid: 'g_dummy', targetId: host.id },
 ]);
-assert.equal(elena.biteTokens, 1);
-assert.equal(elena.turnedCount, 1, 'Bite + Turned in SAME round turns player!');
+assert.equal(elena.biteTokens, 1, 'Player still receives the Bite token');
+assert.equal(elena.turnedCount, 0, 'Cannot be Turned if player did NOT begin the round with a Bite!');
+
+// Next round: Elena NOW begins the round with 1 Bite token -> Turned succeeds!
+gm.readyNextRound(room.code, host.id);
+room.phase = 'play_phase';
+host.chosenCards = [{ uid: 'g_next1', cardId: 'garlic' }, { uid: 'd_next1', cardId: 'dodge' }];
+van.chosenCards = [{ uid: 't_next', cardId: 'turned' }, { uid: 'd_next2', cardId: 'dodge' }];
+elena.chosenCards = [{ uid: 'g_next2', cardId: 'garlic' }, { uid: 'd_next3', cardId: 'dodge' }];
+gm.submitPlayCards(room.code, host.id, [
+  { cardUid: 'g_next1', targetId: van.id },
+  { cardUid: 'd_next1', targetId: elena.id },
+]);
+gm.submitPlayCards(room.code, van.id, [
+  { cardUid: 't_next', targetId: elena.id },
+  { cardUid: 'd_next2', targetId: host.id },
+]);
+gm.submitPlayCards(room.code, elena.id, [
+  { cardUid: 'g_next2', targetId: host.id },
+  { cardUid: 'd_next3', targetId: van.id },
+]);
+assert.equal(elena.turnedCount, 1, 'Player who began the round with a Bite IS Turned!');
 
 // Verify Cured nullifies Turned in same round
 const testP = { ...gm.makePlayer({ id: 'x', token: 'x', name: 'X', crest: '🦇', isBot: false }), role: 'human', biteTokens: 1 };

@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -51,7 +52,7 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
                 • <Text style={styles.gold}>Human:</Text> dies on <Text style={styles.gold}>3rd wound</Text>.{'\n'}
                 • <Text style={styles.gold}>Hunter:</Text> dies on <Text style={styles.gold}>4th wound</Text>.{'\n'}
                 • <Text style={styles.gold}>Vampire:</Text> dies when <Text style={styles.gold}>Staked at 3+ wounds</Text> (same-turn 3rd wound + Stake is lethal; blockable only by Mist Form!).{'\n'}
-                • <Text style={styles.gold}>Turned + Bite same round:</Text> player is Turned! <Text style={styles.gold}>Cure + Turned same round:</Text> Cure nullifies Turned.{'\n'}
+                • <Text style={styles.gold}>Turned:</Text> only turns you if you <Text style={styles.gold}>began the round with a Bite token</Text> (max 1 Turned card at a time). <Text style={styles.gold}>Cure + Turned same round:</Text> Cure nullifies Turned.{'\n'}
                 • <Text style={styles.gold}>Turned Hunter:</Text> becomes a <Text style={styles.gold}>solo team</Text> (must kill all Humans & Vampires; takes <Text style={styles.gold}>4 wounds + Stake</Text> to kill).{'\n'}
                 • After any death, an automated <Text style={styles.gold}>Vampire Check</Text> runs.{'\n'}
                 • <Text style={styles.gold}>A game by Evan Ward • Artwork by Daniel Humble</Text>
@@ -87,7 +88,17 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
                   key={rId}
                   style={[styles.roleRow, { backgroundColor: r.bg, borderColor: r.accent }]}
                 >
-                  <Text style={styles.roleEmoji}>{r.emoji}</Text>
+                  {r.image ? (
+                    <View style={[styles.roleCardWrap, { borderColor: r.accent }]}>
+                      <Image
+                        source={r.image}
+                        style={styles.roleCardImg}
+                        resizeMode="contain"
+                      />
+                    </View>
+                  ) : (
+                    <Text style={styles.roleEmoji}>{r.emoji}</Text>
+                  )}
                   <View style={styles.cardMeta}>
                     <Text style={[styles.roleName, { color: r.accent }]}>{r.name}</Text>
                     <Text style={styles.cardDetail}>{r.goal}</Text>
@@ -249,6 +260,20 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   roleEmoji: { fontSize: 24 },
+  roleCardWrap: {
+    width: 50,
+    height: 68,
+    borderRadius: 6,
+    borderWidth: 1.4,
+    backgroundColor: '#050203',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roleCardImg: {
+    width: '100%',
+    height: '100%',
+  },
   roleName: {
     fontFamily: FONTS.display,
     fontSize: 13.5,

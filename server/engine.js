@@ -1484,7 +1484,9 @@ export class GameManager {
 
       // Evaluate Turned card received this round:
       // - Cure + Turned same round => Cure wins, Turned is nullified!
-      // - Otherwise if player has >= 1 Bite token (already OR received this round!) => TURNED!
+      // - Player MUST have begun the round with >= 1 Bite token (b.bitesBefore > 0)
+      //   AND still have >= 1 Bite token (not healed away this round) to be Turned!
+      // - Player may hold at most 1 Turned card face-down at a time.
       if (b.turnedCardReceived) {
         if (b.curedThisRound) {
           this.discardCard(room, b.turnedCardReceived);
@@ -1497,6 +1499,7 @@ export class GameManager {
           });
           room.roundEvents.push(`✨ Cure nullified a Turned card played on ${p.name}!`);
         } else if (
+          b.bitesBefore > 0 &&
           p.biteTokens > 0 &&
           p.role !== 'vampire' &&
           p.turnedCount === 0 &&
