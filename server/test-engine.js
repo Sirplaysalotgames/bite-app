@@ -634,4 +634,41 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(r11.pendingPrompts.length, 2, 'Both Revolver and Crossbow prompts queued');
 }
 
+// 18. Verify Cure + Turned same round only notifies if player actually began the round with a Bite token
+{
+  const gm12 = new GameManager(() => {});
+  const { room: r12, playerId: h12 } = gm12.createRoom({ hostName: 'C1', crest: '🦇' });
+  gm12.joinRoom({ code: r12.code, name: 'C2', crest: '🕯️' });
+  gm12.joinRoom({ code: r12.code, name: 'Tar', crest: '🗡️' });
+  gm12.startGame(r12.code, h12);
+  const [c1, c2, tar] = r12.players;
+  c1.role = 'vampire'; c2.role = 'hunter'; tar.role = 'human';
+
+  // Case 18a: Tar starts with 0 Bites -> Cure + Turned MUST NOT notify!
+  tar.biteTokens = 0; tar.turnedCount = 0; tar.keepDown = [];
+  r12.phase = 'play_phase';
+  c1.chosenCards = [{ uid: 't18a', cardId: 'turned' }, { uid: 'g18a', cardId: 'garlic' }];
+  c2.chosenCards = [{ uid: 'cu18a', cardId: 'cure' }, { uid: 'd18a', cardId: 'dodge' }];
+  tar.chosenCards = [{ uid: 'g18b', cardId: 'garlic' }, { uid: 'd18b', cardId: 'dodge' }];
+  gm12.submitPlayCards(r12.code, c1.id, [{ cardUid: 't18a', targetId: tar.id }, { cardUid: 'g18a', targetId: c2.id }]);
+  gm12.submitPlayCards(r12.code, c2.id, [{ cardUid: 'cu18a', targetId: tar.id }, { cardUid: 'd18a', targetId: c1.id }]);
+  gm12.submitPlayCards(r12.code, tar.id, [{ cardUid: 'g18b', targetId: c1.id }, { cardUid: 'd18b', targetId: c2.id }]);
+  assert.equal(tar.turnedCount, 0);
+  assert.equal(r12.roundCuredNotices.length, 0, 'NO cure notice when target did not begin with a Bite token');
+
+  // Case 18b: Tar starts with 1 Bite -> Cure + Turned MUST notify (actually prevented turning!)
+  gm12.readyNextRound(r12.code, h12);
+  tar.biteTokens = 1; tar.turnedCount = 0; tar.keepDown = [];
+  r12.phase = 'play_phase';
+  c1.chosenCards = [{ uid: 't18b', cardId: 'turned' }, { uid: 'g18c', cardId: 'garlic' }];
+  c2.chosenCards = [{ uid: 'cu18b', cardId: 'cure' }, { uid: 'd18c', cardId: 'dodge' }];
+  tar.chosenCards = [{ uid: 'g18d', cardId: 'garlic' }, { uid: 'd18d', cardId: 'dodge' }];
+  gm12.submitPlayCards(r12.code, c1.id, [{ cardUid: 't18b', targetId: tar.id }, { cardUid: 'g18c', targetId: c2.id }]);
+  gm12.submitPlayCards(r12.code, c2.id, [{ cardUid: 'cu18b', targetId: tar.id }, { cardUid: 'd18c', targetId: c1.id }]);
+  gm12.submitPlayCards(r12.code, tar.id, [{ cardUid: 'g18d', targetId: c1.id }, { cardUid: 'd18d', targetId: c2.id }]);
+  assert.equal(tar.turnedCount, 0);
+  assert.equal(r12.roundCuredNotices.length, 1, 'Cure notice fires when target began with a Bite token');
+  assert.equal(r12.roundCuredNotices[0].nullifiedTurned, true);
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

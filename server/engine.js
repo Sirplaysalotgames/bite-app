@@ -1517,7 +1517,14 @@ export class GameManager {
       //   AND still have >= 1 Bite token (not healed away this round) to be Turned!
       // - Player may hold at most 1 Turned card face-down at a time.
       if (b.turnedCardReceived) {
-        if (b.curedThisRound) {
+        const wouldActuallyTurn =
+          b.bitesBefore > 0 &&
+          p.biteTokens > 0 &&
+          p.role !== 'vampire' &&
+          p.turnedCount === 0 &&
+          !p.keepDown.some((c) => c.cardId === 'turned');
+
+        if (b.curedThisRound && wouldActuallyTurn) {
           this.discardCard(room, b.turnedCardReceived);
           room.roundCuredNotices.push({
             playerId: p.id,
@@ -1527,13 +1534,7 @@ export class GameManager {
             nullifiedTurned: true,
           });
           room.roundEvents.push(`✨ Cure nullified a Turned card played on ${p.name}!`);
-        } else if (
-          b.bitesBefore > 0 &&
-          p.biteTokens > 0 &&
-          p.role !== 'vampire' &&
-          p.turnedCount === 0 &&
-          !p.keepDown.some((c) => c.cardId === 'turned')
-        ) {
+        } else if (!b.curedThisRound && wouldActuallyTurn) {
           p.keepDown.push(b.turnedCardReceived);
           p.turnedCount = 1;
           // Do NOT announce — secret conversion!
