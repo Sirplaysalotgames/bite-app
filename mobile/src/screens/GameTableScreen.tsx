@@ -218,6 +218,13 @@ export function GameTableScreen({
   const isHaunted = gameState.myKeepUp.some((c) => c.cardId === 'haunted');
   const hasVengeance = gameState.myKeepUp.some((c) => c.cardId === 'vengeance');
 
+  const isGhostPlayer = Boolean(gameState.ghostEnabled && gameState.myIsGhost);
+  const isKnockedOut = Boolean(gameState.myKnockedOut);
+  const canActInDraft =
+    (gameState.myAlive && !isKnockedOut) ||
+    (isGhostPlayer && gameState.phase === 'select_pick1');
+  const canActInPlay = (gameState.myAlive && !isKnockedOut) || isGhostPlayer;
+
   const draftCardAllowed = (cardId: string) => {
     if (gameState.phase !== 'select_pick2' || !gameState.myMustPlayAttack) return true;
     const alreadyHasAttack = gameState.myChosenCards.some(
@@ -228,7 +235,7 @@ export function GameTableScreen({
   };
 
   const handleDraftCardPress = (uid: string) => {
-    if (!isDraftPhase || !gameState.myAlive || draftLocked) return;
+    if (!isDraftPhase || !canActInDraft || draftLocked) return;
     const c = gameState.myHand.find((x) => x.uid === uid);
     if (!c || !draftCardAllowed(c.cardId)) return;
     hapticLight();
@@ -236,7 +243,7 @@ export function GameTableScreen({
   };
 
   const handleConfirmDraft = () => {
-    if (!draftUid || draftLocked || !isDraftPhase) return;
+    if (!draftUid || draftLocked || !isDraftPhase || !canActInDraft) return;
     hapticSuccess();
     onSubmitDraftPick(draftUid);
     setDraftUid(null);
@@ -248,13 +255,6 @@ export function GameTableScreen({
     Object.entries(playMap).some(
       ([uid, tId]) => uid !== activePlayCardUid && tId === targetId
     );
-
-  const isGhostPlayer = Boolean(gameState.ghostEnabled && gameState.myIsGhost);
-  const isKnockedOut = Boolean(gameState.myKnockedOut);
-  const canActInDraft =
-    (gameState.myAlive && !isKnockedOut) ||
-    (isGhostPlayer && gameState.phase === 'select_pick1');
-  const canActInPlay = (gameState.myAlive && !isKnockedOut) || isGhostPlayer;
 
   const canTargetInPlay = (p: PlayerView) => {
     if (!isPlayPhase || !canActInPlay || playLocked || !p.alive) return false;
@@ -322,7 +322,7 @@ export function GameTableScreen({
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
-          !gameState.myAlive && { paddingBottom: bottomPad + 12 },
+          !gameState.myAlive && !isGhostPlayer && { paddingBottom: bottomPad + 12 },
         ]}
         showsVerticalScrollIndicator={false}
       >
