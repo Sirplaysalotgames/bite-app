@@ -717,25 +717,24 @@ export const ALL_CARD_DEFS = {
   ...GHOST_CARD_DEFS,
 };
 
-// Exact 35-card Ghost Expansion deck (3x Blood Ritual + 2x each of the other 16 cards = 35)
+// Exact 35-card Ghost Expansion deck (official counts — no Heal in Ghost Deck)
 export const GHOST_DECK_COUNTS = {
-  blood_ritual: 3,
-  fright: 2,
-  knocked_out: 2,
-  madness: 2,
-  seeing_things: 2,
-  truth: 2,
-  cure: 2,
+  blood_ritual: 4,
+  cure: 1,
   curse: 2,
   dodge: 2,
+  fright: 2,
+  possession: 3,
   hallucination: 2,
   haunted: 2,
-  heal: 2,
-  peace: 2,
-  possession: 2,
+  knocked_out: 2,
+  madness: 4,
+  peace: 1,
   rage: 2,
   revelation: 2,
+  seeing_things: 2,
   terror: 2,
+  truth: 2,
 };
 
 // Exact 47-card Revenant deck counts

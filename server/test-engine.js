@@ -958,6 +958,12 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   gmG.startGame(rg.code, hg);
 
   assert.equal(rg.ghostDeck.length, 35, 'Ghost deck has exactly 35 cards');
+  assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'blood_ritual').length, 4, '4 Blood Ritual in Ghost deck');
+  assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'madness').length, 4, '4 Madness in Ghost deck');
+  assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'possession').length, 3, '3 Possession in Ghost deck');
+  assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'cure').length, 1, '1 Cured in Ghost deck');
+  assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'peace').length, 1, '1 Peace in Ghost deck');
+  assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'heal').length, 0, '0 Heal in Ghost deck');
   assert.equal(rg.revenantDeck.length, 47, 'Revenant deck coexists with Ghost deck');
 
   const [rev, vamp, hun, hum1, hum2] = rg.players;
@@ -1085,6 +1091,20 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   gmG.submitPromptChoice(rg.code, hun.id, stPrompt.id, { targetId: vamp.id });
   assert.equal(vamp.wounds, vampWoundsBefore + 1, 'Wound swapped to vamp by Seeing Things');
   assert.equal(hun.wounds, Math.max(0, hunWoundsBefore - 1), 'Heal swapped to hun by Seeing Things');
+
+  // Ghost cards played on a risen Revenant are accepted but have NO effect!
+  rev.revenantRisen = true; rev.revenantFinalDead = false; rev.alive = true;
+  rev.roleRevealed = false; rev.keepUp = []; rev.keepDown = []; rev.knockedOutPending = false;
+  hum1.alive = false; hum1.isGhost = true;
+  rg.roundPasses = [
+    { senderId: hum1.id, cardUid: 'ghost_t_rev', cardId: 'truth', targetId: rev.id },
+    { senderId: hum1.id, cardUid: 'ghost_ko_rev', cardId: 'knocked_out', targetId: rev.id },
+    { senderId: hum1.id, cardUid: 'ghost_c_rev', cardId: 'curse', targetId: rev.id },
+  ];
+  gmG.beginResolutionPipeline(rg);
+  assert.equal(rev.roleRevealed, false, 'Ghost Truth has no effect on risen Revenant');
+  assert.equal(rev.knockedOutPending, false, 'Ghost Knocked Out has no effect on risen Revenant');
+  assert.equal(rev.keepUp.length, 0, 'Ghost Curse has no effect on risen Revenant');
 }
 
 console.log('✓ All Official Bite Rulebook tests passed!');

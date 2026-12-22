@@ -1382,10 +1382,14 @@ export class GameManager {
     room.pendingWeaponPrompts = [];
 
     // Ghost Expansion: "Seeing things" resolves BEFORE anything else!
+    // (Ghost cards played on a risen Revenant have no effect.)
     const seeingPasses = room.roundPasses.filter((rp) => {
       if (rp.cardId !== 'seeing_things') return false;
+      const s = byId.get(rp.senderId);
       const t = byId.get(rp.targetId);
-      return Boolean(t && t.alive);
+      if (!t || !t.alive) return false;
+      if (s?.isGhost && isRisenRevenant(t)) return false;
+      return true;
     });
     if (seeingPasses.length > 0 && living.length > 1) {
       room.roundPasses = room.roundPasses.filter((rp) => {
@@ -1423,6 +1427,15 @@ export class GameManager {
       const bucket = room.pendingAttacks.get(target.id);
       const cardObj = { uid: pass.cardUid, cardId: pass.cardId };
       const cardDef = ALL_CARD_DEFS[pass.cardId];
+
+      // Ghost cards MAY be played on the risen Revenant, but they have NO effect!
+      if (sender?.isGhost && isRisenRevenant(target)) {
+        this.discardCardForPlayer(room, sender, cardObj);
+        room.roundEvents.push(
+          `🪦 ${sender.name}'s ${describeCardShort(pass.cardId)} had no effect on risen Revenant ${target.name}.`
+        );
+        continue;
+      }
 
       // Record cards privately received by each player this round (redirect Vampire Bites if Bait fired)
       if (pass.cardId === 'bite' && room.baitTargetId && sender && isVampireNow(sender) && !room.daylightActive && !room.vervainBlockedBites) {

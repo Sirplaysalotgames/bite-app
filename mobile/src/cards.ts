@@ -864,24 +864,42 @@ export const REVENANT_CARD_IDS: BiteCardId[] = [
   'remains',
 ];
 
+export const GHOST_CARD_COUNTS: Partial<Record<BiteCardId, number>> = {
+  blood_ritual: 4,
+  cure: 1,
+  curse: 2,
+  dodge: 2,
+  fright: 2,
+  possession: 3,
+  hallucination: 2,
+  haunted: 2,
+  knocked_out: 2,
+  madness: 4,
+  peace: 1,
+  rage: 2,
+  revelation: 2,
+  seeing_things: 2,
+  terror: 2,
+  truth: 2,
+};
+
 export const GHOST_CARD_IDS: BiteCardId[] = [
   'blood_ritual',
-  'fright',
-  'knocked_out',
-  'madness',
-  'seeing_things',
-  'truth',
   'cure',
   'curse',
   'dodge',
+  'fright',
   'hallucination',
   'haunted',
-  'heal',
+  'knocked_out',
+  'madness',
   'peace',
   'possession',
   'rage',
   'revelation',
+  'seeing_things',
   'terror',
+  'truth',
 ];
 
 export interface RoleDef {
