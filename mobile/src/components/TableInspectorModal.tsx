@@ -137,7 +137,9 @@ export function TableInspectorModal({
                       <Text style={styles.statText}> {p.biteTokens}</Text>
                       <View style={styles.downCountBadge}>
                         <Text style={styles.downCountText}>
-                          {p.keepDownCount} DOWN
+                          {(p.revealedKeepDown?.length || 0) > 0
+                            ? `${Math.max(0, p.keepDownCount - (p.revealedKeepDown?.length || 0))} DOWN • ${p.revealedKeepDown?.length} REV`
+                            : `${p.keepDownCount} DOWN`}
                         </Text>
                       </View>
                     </View>
@@ -176,10 +178,14 @@ export function TableInspectorModal({
                     </View>
                   )}
 
-                  {/* Face-Down (Keep Down) Cards — actual card-back thumbnails, identities hidden! */}
+                  {/* Face-Down (Keep Down) Cards — Suspicion-revealed cards remain visibly face-up until discarded! */}
                   <View style={styles.subBlock}>
                     <Text style={styles.subLabel}>
-                      FACE-DOWN CARDS ({p.keepDownCount})
+                      FACE-DOWN CARDS ({p.keepDownCount}
+                      {(p.revealedKeepDown?.length || 0) > 0
+                        ? ` • ${p.revealedKeepDown?.length} REVEALED`
+                        : ''}
+                      )
                     </Text>
                     {p.keepDownCount === 0 ? (
                       <Text style={styles.noneText}>None</Text>
@@ -189,7 +195,25 @@ export function TableInspectorModal({
                         showsHorizontalScrollIndicator={false}
                         contentContainerStyle={styles.cardRow}
                       >
-                        {Array.from({ length: p.keepDownCount }).map((_, idx) => (
+                        {(p.revealedKeepDown || []).map((cid, idx) => (
+                          <Pressable
+                            key={`rev_kd_${p.id}_${cid}_${idx}`}
+                            onPress={() => {
+                              playCardFlick();
+                              setZoomCardId(cid);
+                            }}
+                            style={focusedPlayer ? styles.cardItemLarge : styles.cardItem}
+                          >
+                            <GameCard cardId={cid} size={cardSize} />
+                            <Text style={styles.revealedCardName} numberOfLines={1}>
+                              {CARD_DEFS[cid]?.name}
+                            </Text>
+                            <Text style={styles.revealedBadgeText}>REVEALED</Text>
+                          </Pressable>
+                        ))}
+                        {Array.from({
+                          length: Math.max(0, p.keepDownCount - (p.revealedKeepDown?.length || 0)),
+                        }).map((_, idx) => (
                           <View
                             key={`kd_${p.id}_${idx}`}
                             style={focusedPlayer ? styles.cardItemLarge : styles.cardItem}
@@ -429,6 +453,19 @@ const styles = StyleSheet.create({
   },
   roleNote: { fontFamily: FONTS.bodyBold, fontSize: 12.5 },
   turnedNote: { fontFamily: FONTS.bodyBold, fontSize: 12, color: COLORS.danger },
+  revealedCardName: {
+    fontFamily: FONTS.bodyBold,
+    fontSize: 11.5,
+    color: COLORS.goldBright,
+    textAlign: 'center',
+  },
+  revealedBadgeText: {
+    fontFamily: FONTS.display,
+    fontSize: 7.5,
+    letterSpacing: 0.6,
+    color: COLORS.goldBright,
+    textAlign: 'center',
+  },
   statRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'nowrap' },
   statText: { fontFamily: FONTS.bodyBold, fontSize: 12.5, color: COLORS.parchmentSoft },
   downCountBadge: {

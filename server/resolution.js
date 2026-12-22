@@ -16,7 +16,9 @@ export function removeKeepDownByUid(player, uid) {
 }
 
 export function removeKeepDownByType(player, cardId) {
-  const idx = player.keepDown.findIndex((c) => c.cardId === cardId);
+  // Prefer removing an already-revealed copy first if the player holds duplicates
+  let idx = player.keepDown.findIndex((c) => c.cardId === cardId && c.revealed);
+  if (idx < 0) idx = player.keepDown.findIndex((c) => c.cardId === cardId);
   if (idx < 0) return null;
   const [removed] = player.keepDown.splice(idx, 1);
   return removed;

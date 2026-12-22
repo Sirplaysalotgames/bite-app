@@ -540,4 +540,39 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(r9.discard.filter((c) => c.cardId === 'turned').length, 2, '2nd extra Turned card discarded');
 }
 
+// 16. Verify 3 Suspicion keeps revealed face-down card visibly face-up until discarded
+{
+  const gm10 = new GameManager(() => {});
+  const { room: r10, playerId: h10 } = gm10.createRoom({ hostName: 'Obs', crest: '🦇' });
+  gm10.joinRoom({ code: r10.code, name: 'Sus', crest: '🕯️' });
+  gm10.joinRoom({ code: r10.code, name: 'Oth', crest: '🗡️' });
+  gm10.startGame(r10.code, h10);
+  const [obs, sus, oth] = r10.players;
+  sus.keepDown = [{ uid: 'v_sus', cardId: 'vervain' }, { uid: 'p_sus', cardId: 'padding' }];
+  sus.keepUp = [{ uid: 's1', cardId: 'suspicion' }, { uid: 's2', cardId: 'suspicion' }, { uid: 'cu_sus', cardId: 'curse' }];
+  r10.phase = 'play_phase';
+  obs.chosenCards = [{ uid: 's3', cardId: 'suspicion' }, { uid: 'g_10', cardId: 'garlic' }];
+  sus.chosenCards = [{ uid: 'g_11', cardId: 'garlic' }, { uid: 'd_11', cardId: 'dodge' }];
+  oth.chosenCards = [{ uid: 'g_12', cardId: 'garlic' }, { uid: 'd_12', cardId: 'dodge' }];
+  gm10.submitPlayCards(r10.code, obs.id, [{ cardUid: 's3', targetId: sus.id }, { cardUid: 'g_10', targetId: oth.id }]);
+  gm10.submitPlayCards(r10.code, sus.id, [{ cardUid: 'g_11', targetId: obs.id }, { cardUid: 'd_11', targetId: oth.id }]);
+  gm10.submitPlayCards(r10.code, oth.id, [{ cardUid: 'g_12', targetId: obs.id }, { cardUid: 'd_12', targetId: sus.id }]);
+
+  const sp = r10.pendingPrompts.find((pr) => pr.type === 'suspicion_flip' && pr.playerId === sus.id);
+  assert.ok(sp, '3 Suspicion prompt fired');
+  gm10.submitPromptChoice(r10.code, sus.id, sp.id, { cardUid: 'v_sus' });
+
+  // Card stays in keepDown, marked revealed, visible to all players when inspecting
+  const obsView = gm10.getPlayerView(r10, obs.id);
+  const susInObs = obsView.players.find((pl) => pl.id === sus.id);
+  assert.equal(susInObs.keepDownCount, 2, 'Card is NOT discarded when flipped by Suspicion');
+  assert.deepEqual(susInObs.revealedKeepDown, ['vervain'], 'Revealed Vervain visible to other players');
+
+  // Using Vervain removes the revealed card and clears it from revealedKeepDown
+  gm10.useVervainRemoveCurse(r10.code, sus.id);
+  const susAfter = gm10.getPlayerView(r10, obs.id).players.find((pl) => pl.id === sus.id);
+  assert.equal(susAfter.keepDownCount, 1);
+  assert.deepEqual(susAfter.revealedKeepDown, [], 'Discarded revealed card no longer shown');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

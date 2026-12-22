@@ -582,8 +582,13 @@ export function GameTableScreen({
                   </View>
                 )}
 
-                {p.keepUp.length > 0 && (
+                {((p.revealedKeepDown?.length || 0) > 0 || p.keepUp.length > 0) && (
                   <View style={styles.keepUpRow}>
+                    {(p.revealedKeepDown || []).map((rk, i) => (
+                      <Text key={`rk_${rk}_${i}`} style={styles.revealedKdTag}>
+                        👁 {CARD_DEFS[rk]?.name}
+                      </Text>
+                    ))}
                     {p.keepUp.map((ku, i) => (
                       <Text key={`${ku}_${i}`} style={styles.keepUpTag}>
                         {CARD_DEFS[ku]?.glyph} {CARD_DEFS[ku]?.name}
@@ -725,7 +730,12 @@ export function GameTableScreen({
             ) : (
               <ScrollView horizontal contentContainerStyle={styles.vaultRow}>
                 {gameState.myKeepDown.map((c) => (
-                  <GameCard key={c.uid} cardId={c.cardId} size="hand" />
+                  <View key={c.uid} style={{ alignItems: 'center', gap: 4 }}>
+                    <GameCard cardId={c.cardId} size="hand" />
+                    {c.revealed && (
+                      <Text style={styles.revealedVaultLabel}>REVEALED</Text>
+                    )}
+                  </View>
                 ))}
               </ScrollView>
             )}
@@ -1202,6 +1212,8 @@ const styles = StyleSheet.create({
   },
   assignedTag: { fontFamily: FONTS.display, fontSize: 9.5, color: COLORS.goldBright },
   keepUpRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  revealedKdTag: { fontFamily: FONTS.bodyBold, fontSize: 10.5, color: COLORS.goldBright, backgroundColor: 'rgba(212, 175, 55, 0.2)', borderWidth: 0.7, borderColor: COLORS.goldHairline, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
+  revealedVaultLabel: { fontFamily: FONTS.display, fontSize: 9, letterSpacing: 0.8, color: COLORS.goldBright },
   keepUpTag: { fontFamily: FONTS.body, fontSize: 11, color: '#FFE3B0', backgroundColor: 'rgba(139, 18, 40, 0.32)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
   instantTag: { fontFamily: FONTS.body, fontSize: 10.5, color: '#CFE8FF', backgroundColor: 'rgba(65, 105, 155, 0.34)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
   lastSentText: { fontFamily: FONTS.bodyItalic, fontSize: 13.5, color: COLORS.parchmentDim, textAlign: 'center' },

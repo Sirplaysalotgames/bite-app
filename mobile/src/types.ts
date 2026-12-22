@@ -44,6 +44,7 @@ export type GamePhase =
 export interface CardInstance {
   uid: string;
   cardId: BiteCardId;
+  revealed?: boolean;
 }
 
 export interface PlayAssignment {
@@ -75,6 +76,7 @@ export interface PlayerView {
   wounds: number;
   biteTokens: number;
   keepDownCount: number;
+  revealedKeepDown?: BiteCardId[];
   keepUp: BiteCardId[];
   roundInstantsReceived: BiteCardId[];
   roleRevealed: boolean;

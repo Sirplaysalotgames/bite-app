@@ -1002,17 +1002,21 @@ export class GameManager {
               else kept.push(c);
             }
             target.keepUp = kept;
-            const opts = getDiscardableKeepDown(target);
-            room.pendingPrompts.push({
-              id: crypto.randomUUID(),
-              type: 'suspicion_flip',
-              playerId: target.id,
-              title: '3 Suspicion!',
-              subtitle: 'Flip 1 face-down card OR your Role card face-up.',
-              options: opts.map((c) => ({ uid: c.uid, cardId: c.cardId })),
-              canFlipRole: !target.roleRevealed,
-            });
-            room.roundEvents.push(`👀 ${target.name} reached 3 Suspicion — must reveal a card!`);
+            const opts = getDiscardableKeepDown(target).filter((c) => !c.revealed);
+            if (opts.length > 0 || !target.roleRevealed) {
+              room.pendingPrompts.push({
+                id: crypto.randomUUID(),
+                type: 'suspicion_flip',
+                playerId: target.id,
+                title: '3 Suspicion!',
+                subtitle: 'Flip 1 face-down card OR your Role card face-up (stays revealed until discarded).',
+                options: opts.map((c) => ({ uid: c.uid, cardId: c.cardId })),
+                canFlipRole: !target.roleRevealed,
+              });
+              room.roundEvents.push(`👀 ${target.name} reached 3 Suspicion — must reveal a card!`);
+            } else {
+              room.roundEvents.push(`👀 ${target.name} reached 3 Suspicion (no hidden cards left to reveal).`);
+            }
           }
           break;
 
@@ -1207,11 +1211,11 @@ export class GameManager {
         player.roleRevealed = true;
         room.roundEvents.push(`👀 ${player.name} flipped their Role card: ${player.role.toUpperCase()}!`);
       } else {
-        const removed = removeKeepDownByUid(player, choice.cardUid);
-        if (removed) {
-          this.discardCard(room, removed);
+        const card = player.keepDown.find((c) => c.uid === choice.cardUid);
+        if (card) {
+          card.revealed = true;
           room.roundEvents.push(
-            `👀 ${player.name} revealed a face-down ${describeCardShort(removed.cardId)} card!`
+            `👀 ${player.name} flipped their face-down ${describeCardShort(card.cardId)} card face-up (stays revealed until discarded)!`
           );
         }
       }
@@ -1772,6 +1776,7 @@ export class GameManager {
         wounds: p.wounds,
         biteTokens: p.biteTokens,
         keepDownCount: p.keepDown.length,
+        revealedKeepDown: p.keepDown.filter((c) => c.revealed).map((c) => c.cardId),
         keepUp: p.keepUp.map((c) => c.cardId),
         roundInstantsReceived: [...(p.roundInstantsReceived || [])],
         roleRevealed: p.roleRevealed,
