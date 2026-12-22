@@ -186,7 +186,8 @@ humA.knownAllyIds = [];
 humB.knownAllyIds = [];
 hunX.knownAllyIds = [];
 
-// Round 1: HumanA gets Bitten + Turned (NO death yet -> knownAllyIds must NOT change!)
+// Round 1: HumanA (starting with 1 Bite token) gets Turned (NO death yet -> knownAllyIds must NOT change!)
+humA.biteTokens = 1;
 r2.phase = 'play_phase';
 v1.chosenCards = [{ uid: 'b1', cardId: 'bite' }, { uid: 'd1', cardId: 'dodge' }];
 v2.chosenCards = [{ uid: 't1', cardId: 'turned' }, { uid: 'g1', cardId: 'garlic' }];
