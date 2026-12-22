@@ -44,6 +44,7 @@ interface GameTableScreenProps {
   onUseVervainCurse: () => void;
   onOpenRules: () => void;
   onLeave: () => void;
+  hasOverlayActive?: boolean;
 }
 
 function hapticLight() {
@@ -115,6 +116,7 @@ export function GameTableScreen({
   onUseVervainCurse,
   onOpenRules,
   onLeave,
+  hasOverlayActive = false,
 }: GameTableScreenProps) {
   const insets = useSafeAreaInsets();
   const topPad = Math.max(insets.top, 20) + 12;
@@ -812,8 +814,8 @@ export function GameTableScreen({
         </View>
       </Modal>
 
-      {/* DAYLIGHT WINDOW (yields cleanly while Table Inspector is open) */}
-      <Modal visible={gameState.myCanPlayDaylight && !inspectorOpen} transparent animationType="fade">
+      {/* DAYLIGHT WINDOW (yields cleanly while Table Inspector or overlay is open) */}
+      <Modal visible={gameState.myCanPlayDaylight && !inspectorOpen && !hasOverlayActive} transparent animationType="fade">
         <View style={styles.modalBg}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>DAYLIGHT WINDOW</Text>
@@ -843,7 +845,7 @@ export function GameTableScreen({
       </Modal>
 
       {/* PRE-RESOLVE TRIGGERS (Bait / Mob / Vervain) */}
-      <Modal visible={gameState.myCanPreResolve && !inspectorOpen} transparent animationType="fade">
+      <Modal visible={gameState.myCanPreResolve && !inspectorOpen && !hasOverlayActive} transparent animationType="fade">
         <View style={styles.modalBg}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>AFTER SELECTION TRIGGERS</Text>
@@ -924,8 +926,8 @@ export function GameTableScreen({
         </View>
       </Modal>
 
-      {/* REACTIVE CHOICE PROMPTS (yields cleanly while Table Inspector is open!) */}
-      <Modal visible={Boolean(activePrompt) && !inspectorOpen} transparent animationType="fade">
+      {/* REACTIVE CHOICE PROMPTS (yields cleanly while Table Inspector or overlay is open!) */}
+      <Modal visible={Boolean(activePrompt) && !inspectorOpen && !hasOverlayActive} transparent animationType="fade">
         <View style={styles.modalBg}>
           {activePrompt && (
             <View style={styles.modalCard}>

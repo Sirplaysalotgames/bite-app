@@ -598,4 +598,40 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.deepEqual(susAfter.revealedKeepDown, [], 'Discarded revealed card no longer shown');
 }
 
+// 17. Verify Torch & Hallowed Ground fully resolve BEFORE Revolver / Crossbow target prompts, and myRoundCardsReceived tracks accurately
+{
+  const gm11 = new GameManager(() => {});
+  const { room: r11, playerId: h11 } = gm11.createRoom({ hostName: 'P1', crest: '🦇' });
+  gm11.joinRoom({ code: r11.code, name: 'P2', crest: '🕯️' });
+  gm11.joinRoom({ code: r11.code, name: 'P3', crest: '🗡️' });
+  gm11.startGame(r11.code, h11);
+  const [p1, p2, p3] = r11.players;
+  p1.keepDown = [{ uid: 'kd_p1', cardId: 'padding' }];
+  p2.keepDown = [{ uid: 'kd_p2', cardId: 'bible' }];
+  p3.keepDown = [{ uid: 'kd_p3', cardId: 'cross' }];
+  r11.phase = 'play_phase';
+  p1.chosenCards = [{ uid: 'hg1', cardId: 'hallowed_ground' }, { uid: 'rev1', cardId: 'revolver' }];
+  p2.chosenCards = [{ uid: 'to1', cardId: 'torch' }, { uid: 'cb1', cardId: 'crossbow' }];
+  p3.chosenCards = [{ uid: 'g11a', cardId: 'garlic' }, { uid: 'd11a', cardId: 'dodge' }];
+  // Note: P1 gives Hallowed Ground to P2, Revolver to P3; P2 gives Torch to P1, Crossbow to P3; P3 gives Garlic to P1, Dodge to P2
+  gm11.submitPlayCards(r11.code, p1.id, [{ cardUid: 'hg1', targetId: p2.id }, { cardUid: 'rev1', targetId: p3.id }]);
+  gm11.submitPlayCards(r11.code, p2.id, [{ cardUid: 'to1', targetId: p1.id }, { cardUid: 'cb1', targetId: p3.id }]);
+  gm11.submitPlayCards(r11.code, p3.id, [{ cardUid: 'g11a', targetId: p1.id }, { cardUid: 'd11a', targetId: p2.id }]);
+
+  assert.equal(r11.resolutionStage, 'discards', 'Torch & Hallowed Ground MUST resolve first');
+  assert.ok(r11.pendingPrompts.every((pr) => pr.type === 'discard_keep_down'), 'No Revolver/Crossbow prompts yet!');
+  assert.equal(gm11.getPlayerView(r11, p3.id).roundCardsResolved, true);
+  assert.deepEqual(gm11.getPlayerView(r11, p3.id).myRoundCardsReceived.sort(), ['crossbow', 'revolver']);
+
+  // Resolve ALL discard prompts -> now weapons stage opens!
+  for (const pr of [...r11.pendingPrompts]) {
+    gm11.submitPromptChoice(r11.code, pr.playerId, pr.id, { cardUid: pr.options[0].uid });
+  }
+  assert.equal(r11.resolutionStage, 'weapons', 'Weapons stage opens ONLY after all discards resolve');
+  assert.ok(
+    r11.pendingPrompts.every((pr) => pr.type === 'choose_revolver_target' || pr.type === 'choose_crossbow_target')
+  );
+  assert.equal(r11.pendingPrompts.length, 2, 'Both Revolver and Crossbow prompts queued');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

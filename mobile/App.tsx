@@ -26,6 +26,10 @@ import {
   StatusEffectEvent,
   StatusEffectOverlay,
 } from './src/components/StatusEffectOverlay';
+import {
+  CardPhaseAnimEvent,
+  CardPhaseAnimation,
+} from './src/components/CardPhaseAnimation';
 
 function MusicToggleButton({ muted, onPress }: { muted: boolean; onPress: () => void }) {
   const insets = useSafeAreaInsets();
@@ -63,8 +67,9 @@ export default function App() {
     preloadSfx();
   }, []);
 
-  // Queue private Wound / Bite / Turned animations whenever THIS player gains them
+  // Queue private Wound / Bite / Turned / Cards Received / Global animations (all tap-to-dismiss!)
   const [effectQueue, setEffectQueue] = useState<StatusEffectEvent[]>([]);
+  const [phaseAnimQueue, setPhaseAnimQueue] = useState<CardPhaseAnimEvent[]>([]);
   const prevStatusRef = useRef<{
     code: string;
     phase: string;
@@ -74,6 +79,7 @@ export default function App() {
     isTurned: boolean;
     curedOriginal: boolean;
     reportRound: number;
+    cardsReceivedShownRound: number;
     revealedRoles: Record<string, boolean>;
     revealedTurneds: Record<string, boolean>;
     holyWaterKeys: string[];
@@ -86,6 +92,7 @@ export default function App() {
     if (!gs || gs.phase === 'lobby') {
       prevStatusRef.current = null;
       setEffectQueue([]);
+      setPhaseAnimQueue([]);
       return;
     }
 
@@ -93,9 +100,71 @@ export default function App() {
     const hwReveals = gs.roundHolyWaterReveals || [];
     const curedNotices = gs.roundCuredNotices || [];
     const prev = prevStatusRef.current;
+
+    // Queue short card deal / pass / discard animations for living players
+    if (gs.myAlive) {
+      const nextPhaseAnims: CardPhaseAnimEvent[] = [];
+      const stamp = Date.now();
+      if (
+        gs.phase === 'select_pick1' &&
+        (!prev || prev.code !== gs.code || prev.phase !== 'select_pick1' || prev.round !== gs.round)
+      ) {
+        nextPhaseAnims.push({
+          id: `deal_${gs.round}_${stamp}`,
+          type: 'deal',
+          round: gs.round,
+        });
+      } else if (
+        prev &&
+        prev.code === gs.code &&
+        prev.phase === 'select_pick1' &&
+        gs.phase === 'select_pick2'
+      ) {
+        nextPhaseAnims.push({
+          id: `pass_${gs.round}_${stamp}`,
+          type: 'pass',
+          round: gs.round,
+          targetName: gs.passLeftTargetName,
+        });
+      } else if (
+        prev &&
+        prev.code === gs.code &&
+        prev.phase === 'select_pick2' &&
+        (gs.phase === 'pre_resolve' || gs.phase === 'mob_discard' || gs.phase === 'play_phase')
+      ) {
+        nextPhaseAnims.push({
+          id: `discard_${gs.round}_${stamp}`,
+          type: 'discard',
+          round: gs.round,
+        });
+      }
+      if (nextPhaseAnims.length > 0) {
+        setPhaseAnimQueue((q) => [...q, ...nextPhaseAnims]);
+      }
+    }
+
+    let cardsReceivedShownRound = prev?.code === gs.code ? prev.cardsReceivedShownRound : 0;
+
     if (prev && prev.code === gs.code && prev.phase !== 'lobby' && prev.phase !== 'game_over') {
       const nextEvents: StatusEffectEvent[] = [];
       const stamp = Date.now();
+
+      // Queue private CARDS RECEIVED notification FIRST once the Play Phase resolves each round!
+      if (
+        gs.myAlive &&
+        gs.roundCardsResolved &&
+        cardsReceivedShownRound < gs.round
+      ) {
+        cardsReceivedShownRound = gs.round;
+        nextEvents.push({
+          id: `received_${gs.round}_${stamp}`,
+          type: 'cards_received',
+          amount: (gs.myRoundCardsReceived || []).length,
+          receivedCards: gs.myRoundCardsReceived || [],
+          roundNumber: gs.round,
+        });
+      }
+
       const gainedWounds = gs.myWounds - prev.wounds;
       const gainedBites = gs.myBiteTokens - prev.bites;
       const becameTurned = !prev.isTurned && gs.myIsTurned;
@@ -261,6 +330,7 @@ export default function App() {
       isTurned: gs.myIsTurned,
       curedOriginal: gs.myCuredOriginal,
       reportRound: currentReportRound,
+      cardsReceivedShownRound,
       revealedRoles: nextRevealedRoles,
       revealedTurneds: nextRevealedTurneds,
       holyWaterKeys: hwReveals.map((hw) => `${gs.round}_${hw.playerId}`),
@@ -272,6 +342,10 @@ export default function App() {
 
   const handleFinishEffect = useCallback(() => {
     setEffectQueue((q) => q.slice(1));
+  }, []);
+
+  const handleFinishPhaseAnim = useCallback(() => {
+    setPhaseAnimQueue((q) => q.slice(1));
   }, []);
 
   if (!fontsLoaded || !client.hydrated) {
@@ -338,10 +412,16 @@ export default function App() {
           onUseVervainCurse={client.useVervainCurse}
           onOpenRules={() => setRulesVisible(true)}
           onLeave={client.leaveRoom}
+          hasOverlayActive={effectQueue.length > 0 || phaseAnimQueue.length > 0}
         />
       )}
 
       <MusicToggleButton muted={music.muted} onPress={music.toggleMute} />
+
+      <CardPhaseAnimation
+        event={phaseAnimQueue[0] || null}
+        onFinished={handleFinishPhaseAnim}
+      />
 
       <StatusEffectOverlay
         event={effectQueue[0] || null}

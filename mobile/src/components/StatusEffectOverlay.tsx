@@ -12,11 +12,12 @@ import {
 import * as Haptics from 'expo-haptics';
 import { CARD_DEFS, ROLE_DEFS } from '../cards';
 import { COLORS, FONTS } from '../theme';
-import { Role } from '../types';
+import { BiteCardId, Role } from '../types';
 import { BiteTokenIcon, WoundTokenIcon } from './VictorianIcons';
-import { playBellToll } from '../utils/sfx';
+import { playBellToll, playCardFlick } from '../utils/sfx';
 
 export type StatusEffectType =
+  | 'cards_received'
   | 'wound'
   | 'bite'
   | 'turned'
@@ -29,6 +30,8 @@ export interface StatusEffectEvent {
   id: string;
   type: StatusEffectType;
   amount: number;
+  receivedCards?: BiteCardId[];
+  roundNumber?: number;
   isTurnedHunter?: boolean;
   isCuredOriginal?: boolean;
   curedName?: string;
@@ -55,7 +58,9 @@ interface StatusEffectOverlayProps {
 
 function triggerHaptic(type: StatusEffectType) {
   if (Platform.OS === 'web') return;
-  if (type === 'wound') {
+  if (type === 'cards_received') {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  } else if (type === 'wound') {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
   } else if (type === 'bite') {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -96,9 +101,15 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
   const textOpacity = useRef(new Animated.Value(0)).current;
   const ringScale = useRef(new Animated.Value(0.6)).current;
   const ringOpacity = useRef(new Animated.Value(0)).current;
+  const canDismissRef = useRef(false);
 
   useEffect(() => {
     if (!event) return;
+
+    canDismissRef.current = false;
+    const guardTimer = setTimeout(() => {
+      canDismissRef.current = true;
+    }, 260);
 
     // Reset all animated values
     backdropOpacity.setValue(0);
@@ -113,17 +124,11 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
     triggerHaptic(event.type);
     if (event.type === 'slain') {
       playBellToll();
+    } else if (event.type === 'cards_received') {
+      playCardFlick();
     }
 
-    const holdMs =
-      event.type === 'turned' ||
-      event.type === 'cure' ||
-      event.type === 'slain' ||
-      event.type === 'role_revealed'
-        ? 1500
-        : 900;
-
-    // Flash + backdrop fade in
+    // Dramatic entrance animation — holds on screen until the player taps to dismiss!
     const intro = Animated.parallel([
       Animated.timing(backdropOpacity, {
         toValue: 1,
@@ -132,7 +137,14 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       }),
       Animated.sequence([
         Animated.timing(flashOpacity, {
-          toValue: event.type === 'wound' ? 0.52 : event.type === 'bite' ? 0.4 : 0.6,
+          toValue:
+            event.type === 'cards_received'
+              ? 0.22
+              : event.type === 'wound'
+                ? 0.52
+                : event.type === 'bite'
+                  ? 0.4
+                  : 0.6,
           duration: 90,
           useNativeDriver: true,
         }),
@@ -155,14 +167,14 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
-      // Icon dramatic entrance
+      // Icon / card dramatic entrance
       Animated.spring(iconScale, {
         toValue: 1,
         speed: event.type === 'bite' ? 26 : 16,
         bounciness: event.type === 'wound' ? 9 : 6,
         useNativeDriver: true,
       }),
-      // Subtle tilt settle for Wound / Turned
+      // Subtle tilt settle for Wound
       event.type === 'wound'
         ? Animated.sequence([
             Animated.timing(iconRotate, { toValue: -0.08, duration: 70, useNativeDriver: true }),
@@ -170,7 +182,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
             Animated.timing(iconRotate, { toValue: 0, duration: 120, useNativeDriver: true }),
           ])
         : Animated.timing(iconRotate, { toValue: 0, duration: 100, useNativeDriver: true }),
-      // Impact horizontal shake for Wound & Bite
+      // Impact horizontal shake for Wound, Bite & Slain
       event.type === 'wound' || event.type === 'bite' || event.type === 'slain'
         ? Animated.sequence([
             Animated.timing(shakeX, { toValue: -11, duration: 48, useNativeDriver: true }),
@@ -189,26 +201,11 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       }),
     ]);
 
-    const outro = Animated.timing(backdropOpacity, {
-      toValue: 0,
-      duration: 320,
-      useNativeDriver: true,
-    });
-
-    const seq = Animated.sequence([
-      intro,
-      Animated.delay(holdMs),
-      outro,
-    ]);
-
-    let cancelled = false;
-    seq.start(({ finished }) => {
-      if (finished && !cancelled) onFinished();
-    });
+    intro.start();
 
     return () => {
-      cancelled = true;
-      seq.stop();
+      clearTimeout(guardTimer);
+      intro.stop();
     };
   }, [
     event,
@@ -220,16 +217,23 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
     textOpacity,
     ringScale,
     ringOpacity,
-    onFinished,
   ]);
 
   if (!event) return null;
+
+  const handleDismiss = () => {
+    if (!canDismissRef.current) return;
+    canDismissRef.current = false;
+    onFinished();
+  };
 
   const spin = iconRotate.interpolate({
     inputRange: [-1, 1],
     outputRange: ['-1rad', '1rad'],
   });
 
+  const isReceived = event.type === 'cards_received';
+  const receivedCards = event.receivedCards || [];
   const isWound = event.type === 'wound';
   const isBite = event.type === 'bite';
   const isTurned = event.type === 'turned';
@@ -254,7 +258,9 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
 
   const isHolyWater = isRevealed && Boolean(event.holyWaterReveal);
 
-  const bgColor = isHolyWater
+  const bgColor = isReceived
+    ? 'rgba(12, 6, 11, 0.94)'
+    : isHolyWater
     ? 'rgba(6, 16, 28, 0.92)'
     : isRevealed
       ? 'rgba(18, 12, 4, 0.91)'
@@ -270,7 +276,9 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                 ? 'rgba(20, 4, 12, 0.78)'
                 : 'rgba(28, 3, 7, 0.78)';
 
-  const flashColor = isHolyWater
+  const flashColor = isReceived
+    ? '#D4AF37'
+    : isHolyWater
     ? '#6FB6E8'
     : isRevealed
       ? '#D4AF37'
@@ -285,7 +293,9 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
               : isBite
                 ? '#9E0E2A'
                 : '#CC1429';
-  const ringColor = isHolyWater
+  const ringColor = isReceived
+    ? '#E8C55A'
+    : isHolyWater
     ? '#9ED5FF'
     : isRevealed
       ? '#F5D97D'
@@ -301,7 +311,13 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                 ? '#E0344E'
                 : '#F2E6D0';
 
-  const title = isHolyWater
+  const title = isReceived
+    ? receivedCards.length === 0
+      ? 'NO CARDS RECEIVED'
+      : receivedCards.length === 1
+        ? 'CARD RECEIVED'
+        : `${receivedCards.length} CARDS RECEIVED`
+    : isHolyWater
     ? 'HOLY WATER REVEAL!'
     : isRevealed
       ? event.revealedTurnedOnly
@@ -337,7 +353,13 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       ? 'Turned Vampire'
       : slainRoleDef?.name || 'Unknown';
 
-  const subtitle = isHolyWater
+  const subtitle = isReceived
+    ? receivedCards.length === 0
+      ? `You were not given any cards in Round ${event.roundNumber || ''}.`
+      : receivedCards.length === 1
+        ? `You were given ${CARD_DEFS[receivedCards[0]]?.name || 'a card'} this round.`
+        : `These cards were passed to you in Round ${event.roundNumber || ''}.`
+    : isHolyWater
     ? event.revealedTurnedOnly
       ? `${event.revealedCrest || ''} ${event.revealedName || 'A player'} was struck by Holy Water — revealed as a Turned Vampire!`
       : `${event.revealedCrest || ''} ${event.revealedName || 'A player'} was struck by Holy Water — revealed as an Original Vampire!`
@@ -383,7 +405,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       ]}
       pointerEvents="auto"
     >
-      <Pressable style={styles.pressArea} onPress={onFinished}>
+      <Pressable style={styles.pressArea} onPress={handleDismiss}>
         {/* Crimson screen flash */}
         <Animated.View
           pointerEvents="none"
@@ -418,6 +440,38 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
               transform: [{ scale: iconScale }, { rotate: spin }],
             }}
           >
+            {isReceived && (
+              receivedCards.length === 0 ? (
+                <View style={styles.noCardsBox}>
+                  <Text style={styles.noCardsTitle}>—</Text>
+                  <Text style={styles.noCardsSub}>
+                    No cards were given to you this round.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.receivedCardsWrap}>
+                  {receivedCards.map((cid, idx) => {
+                    const def = CARD_DEFS[cid];
+                    const cw = receivedCards.length >= 3 ? 104 : receivedCards.length === 2 ? 128 : 168;
+                    const ch = Math.round(cw * 1.3636);
+                    return (
+                      <View key={`rec_${cid}_${idx}`} style={styles.receivedCardItem}>
+                        <View style={[styles.receivedCardFrame, { width: cw, height: ch, borderColor: def?.accent || COLORS.gold }]}>
+                          <Image
+                            source={def?.fullCardImage}
+                            style={styles.turnedCardImg}
+                            resizeMode="contain"
+                          />
+                        </View>
+                        <Text style={styles.receivedCardLabel} numberOfLines={1}>
+                          {def?.name}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              )
+            )}
             {isWound && <WoundTokenIcon size={156} />}
             {isBite && <BiteTokenIcon size={156} />}
             {(isTurned || isHeal || isCure || isSlain || isRevealed) && (
@@ -477,7 +531,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
               {title}
             </Text>
             <Text style={styles.subtitle}>{subtitle}</Text>
-            <Text style={styles.tapHint}>Tap to dismiss</Text>
+            <Text style={styles.tapHintBtn}>TAP SCREEN TO CONTINUE</Text>
           </Animated.View>
         </Animated.View>
       </Pressable>
@@ -591,11 +645,64 @@ const styles = StyleSheet.create({
     lineHeight: 23,
     maxWidth: 300,
   },
-  tapHint: {
-    fontFamily: FONTS.displayRegular,
-    fontSize: 10,
+  tapHintBtn: {
+    fontFamily: FONTS.display,
+    fontSize: 11,
     letterSpacing: 1.8,
-    color: COLORS.parchmentDim,
-    marginTop: 6,
+    color: COLORS.goldBright,
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: COLORS.goldHairline,
+    backgroundColor: 'rgba(212, 175, 55, 0.14)',
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  noCardsBox: {
+    width: 240,
+    paddingVertical: 28,
+    paddingHorizontal: 18,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: COLORS.goldHairline,
+    backgroundColor: 'rgba(30, 14, 24, 0.9)',
+    alignItems: 'center',
+    gap: 8,
+  },
+  noCardsTitle: {
+    fontFamily: FONTS.display,
+    fontSize: 30,
+    color: COLORS.goldDim,
+  },
+  noCardsSub: {
+    fontFamily: FONTS.bodyItalic,
+    fontSize: 17,
+    color: COLORS.parchmentSoft,
+    textAlign: 'center',
+    lineHeight: 22,
+  },
+  receivedCardsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 12,
+    maxWidth: 340,
+  },
+  receivedCardItem: {
+    alignItems: 'center',
+    gap: 5,
+  },
+  receivedCardFrame: {
+    borderRadius: 11,
+    borderWidth: 1.8,
+    backgroundColor: '#050203',
+    overflow: 'hidden',
+  },
+  receivedCardLabel: {
+    fontFamily: FONTS.display,
+    fontSize: 10.5,
+    color: COLORS.goldBright,
+    letterSpacing: 0.6,
   },
 });

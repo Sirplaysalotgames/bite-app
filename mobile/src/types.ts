@@ -227,6 +227,8 @@ export interface GameStateView {
   myPendingPlayAssignments: PlayAssignment[] | null;
   myKeepDown: CardInstance[];
   myKeepUp: CardInstance[];
+  myRoundCardsReceived?: BiteCardId[];
+  roundCardsResolved?: boolean;
   myLastSentSummary: LastSentSummary | null;
   myPrompts: ActionPrompt[];
   pendingPromptCount: number;

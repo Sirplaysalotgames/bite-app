@@ -90,6 +90,7 @@ export class GameManager {
       keepDown: [],
       keepUp: [],
       roundInstantsReceived: [],
+      roundCardsReceived: [],
       lastSentSummary: null,
       readyForNextRound: false,
     };
@@ -124,6 +125,7 @@ export class GameManager {
       roundCuredNotices: [],
       pendingAttacks: null,
       pendingPrompts: [],
+      pendingWeaponPrompts: [],
       resolutionStage: null,
       players: [
         this.makePlayer({
@@ -345,6 +347,7 @@ export class GameManager {
       p.keepDown = [];
       p.keepUp = [];
       p.roundInstantsReceived = [];
+      p.roundCardsReceived = [];
       p.lastSentSummary = null;
       p.readyForNextRound = false;
     });
@@ -375,6 +378,7 @@ export class GameManager {
     room.roundHolyWaterReveals = [];
     room.roundCuredNotices = [];
     room.pendingPrompts = [];
+    room.pendingWeaponPrompts = [];
     room.pendingAttacks = null;
     room.resolutionStage = null;
 
@@ -385,6 +389,7 @@ export class GameManager {
       p.pendingDraftUid = null;
       p.pendingPlayAssignments = null;
       p.roundInstantsReceived = [];
+      p.roundCardsReceived = [];
       p.readyForNextRound = p.isBot || !p.alive;
     }
 
@@ -872,6 +877,7 @@ export class GameManager {
     }
 
     room.pendingPrompts = [];
+    room.pendingWeaponPrompts = [];
     let hallowedTriggered = false;
 
     for (const pass of room.roundPasses) {
@@ -881,6 +887,16 @@ export class GameManager {
       const bucket = room.pendingAttacks.get(target.id);
       const cardObj = { uid: pass.cardUid, cardId: pass.cardId };
       const cardDef = CARD_DEFS[pass.cardId];
+
+      // Record cards privately received by each player this round (redirect Vampire Bites if Bait fired)
+      if (pass.cardId === 'bite' && room.baitTargetId && sender && isVampireNow(sender) && !room.daylightActive && !room.vervainBlockedBites) {
+        const baitDest = byId.get(room.baitTargetId);
+        if (baitDest && baitDest.alive) {
+          baitDest.roundCardsReceived.push('bite');
+        }
+      } else {
+        target.roundCardsReceived.push(pass.cardId);
+      }
 
       // Record Instant cards received this round for public Table Inspection
       // (Never records Keep Down cards or secret Turned conversions!)
@@ -1062,10 +1078,10 @@ export class GameManager {
           }
           break;
 
-        // ---- 3RD ORDER: INTERACTIVE ATTACKS ----
+        // ---- 3RD ORDER: INTERACTIVE ATTACKS (deferred until Torch & Hallowed Ground resolve!) ----
         case 'revolver':
           this.discardCard(room, cardObj);
-          room.pendingPrompts.push({
+          room.pendingWeaponPrompts.push({
             id: crypto.randomUUID(),
             type: 'choose_revolver_target',
             playerId: target.id,
@@ -1076,7 +1092,7 @@ export class GameManager {
           break;
         case 'crossbow':
           this.discardCard(room, cardObj);
-          room.pendingPrompts.push({
+          room.pendingWeaponPrompts.push({
             id: crypto.randomUUID(),
             type: 'choose_crossbow_target',
             playerId: target.id,
@@ -1149,7 +1165,7 @@ export class GameManager {
       }
     }
 
-    room.resolutionStage = 'phase1';
+    room.resolutionStage = 'discards';
     this.advanceResolutionPrompts(room);
   }
 
@@ -1324,7 +1340,20 @@ export class GameManager {
       return;
     }
 
-    if (room.resolutionStage === 'phase1') {
+    if (room.resolutionStage === 'discards') {
+      room.resolutionStage = 'weapons';
+      if (room.pendingWeaponPrompts && room.pendingWeaponPrompts.length > 0) {
+        room.pendingPrompts.push(...room.pendingWeaponPrompts);
+        room.pendingWeaponPrompts = [];
+        room.phase = 'resolving_choices';
+        room.updatedAt = Date.now();
+        this.emit(room);
+        this.scheduleBotPromptAnswers(room);
+        return;
+      }
+    }
+
+    if (room.resolutionStage === 'weapons') {
       room.resolutionStage = 'defenses';
       for (const p of room.players.filter((x) => x.alive)) {
         const b = room.pendingAttacks.get(p.id);
@@ -1831,6 +1860,12 @@ export class GameManager {
       myPendingPlayAssignments: viewer ? viewer.pendingPlayAssignments : null,
       myKeepDown: viewer ? viewer.keepDown : [],
       myKeepUp: viewer ? viewer.keepUp : [],
+      myRoundCardsReceived: viewer ? [...(viewer.roundCardsReceived || [])] : [],
+      roundCardsResolved: Boolean(
+        room.resolutionStage !== null ||
+          room.phase === 'round_end' ||
+          room.phase === 'game_over'
+      ),
       myLastSentSummary: viewer ? viewer.lastSentSummary : null,
       myPrompts: room.pendingPrompts.filter((pr) => pr.playerId === viewerId),
       pendingPromptCount: room.pendingPrompts.length,
