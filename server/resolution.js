@@ -92,6 +92,28 @@ export function applyStakeDamage(player) {
 }
 
 /**
+ * Pure check: would applying netWounds then netStakes kill this player right now?
+ */
+export function wouldBeSlain(player, netWounds = 0, netStakes = 0) {
+  if (!player.alive) return false;
+  const clone = {
+    role: player.role,
+    turnedCount: player.turnedCount,
+    curedOriginal: player.curedOriginal,
+    curedNeedsExtraWound: player.curedNeedsExtraWound,
+    wounds: player.wounds,
+  };
+  let died = false;
+  if (netWounds > 0) {
+    if (applyWoundDamage(clone, netWounds)) died = true;
+  }
+  for (let s = 0; s < netStakes; s++) {
+    if (applyStakeDamage(clone).died) died = true;
+  }
+  return died;
+}
+
+/**
  * Returns eligible Keep-Down defense cards for the current attack bucket.
  * Per rulebook:
  * - "When a Stake counts as a Wound it can be prevented like a wound or a Stake."

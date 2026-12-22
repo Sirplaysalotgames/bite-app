@@ -102,7 +102,8 @@ export interface ActionPrompt {
     | 'choose_mob_discard'
     | 'suspicion_flip'
     | 'choose_defense'
-    | 'choose_heal_type';
+    | 'choose_heal_type'
+    | 'choose_feed_save';
   playerId: string;
   title: string;
   subtitle: string;

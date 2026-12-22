@@ -671,4 +671,67 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(r12.roundCuredNotices[0].nullifiedTurned, true);
 }
 
+// 19. Verify players about to be slain with Feed cards are prompted to use them (Human & Vampire)
+{
+  const gm13 = new GameManager(() => {});
+  const { room: r13, playerId: h13 } = gm13.createRoom({ hostName: 'Hum', crest: '🦇' });
+  gm13.joinRoom({ code: r13.code, name: 'Vamp', crest: '🍷' });
+  gm13.joinRoom({ code: r13.code, name: 'Hun', crest: '🗡️' });
+  gm13.startGame(r13.code, h13);
+  const [hum, vamp, hun] = r13.players;
+  hum.role = 'human'; vamp.role = 'vampire'; hun.role = 'hunter';
+
+  // Case 19a: Human at 2 wounds takes 1 wound -> prompted for Feed -> transfers 1 to Hunter -> survives!
+  hum.wounds = 2; hum.keepDown = [{ uid: 'f1', cardId: 'feed' }];
+  vamp.wounds = 0; vamp.keepDown = [];
+  hun.wounds = 2; hun.keepDown = [];
+  r13.phase = 'play_phase';
+  hum.chosenCards = [{ uid: 'g13a', cardId: 'garlic' }, { uid: 'd13a', cardId: 'dodge' }];
+  vamp.chosenCards = [{ uid: 'w13a', cardId: 'wound' }, { uid: 'g13b', cardId: 'garlic' }];
+  hun.chosenCards = [{ uid: 'g13c', cardId: 'garlic' }, { uid: 'd13c', cardId: 'dodge' }];
+  gm13.submitPlayCards(r13.code, hum.id, [{ cardUid: 'g13a', targetId: vamp.id }, { cardUid: 'd13a', targetId: hun.id }]);
+  gm13.submitPlayCards(r13.code, vamp.id, [{ cardUid: 'w13a', targetId: hum.id }, { cardUid: 'g13b', targetId: hun.id }]);
+  gm13.submitPlayCards(r13.code, hun.id, [{ cardUid: 'g13c', targetId: hum.id }, { cardUid: 'd13c', targetId: vamp.id }]);
+  const feedPrompt = r13.pendingPrompts.find((pr) => pr.type === 'choose_feed_save' && pr.playerId === hum.id);
+  assert.ok(feedPrompt, 'Human about to be slain MUST be prompted to use Feed');
+  gm13.submitPromptChoice(r13.code, hum.id, feedPrompt.id, { targetId: hun.id });
+  assert.equal(hum.alive, true, 'Feed saved the Human from lethal wound!');
+  assert.equal(hum.wounds, 2, 'Human ended at 2 wounds (2 - 1 + 1)');
+  assert.equal(hun.wounds, 3, 'Hunter received 1 wound from Feed (non-lethal)');
+  assert.equal(hum.keepDown.length, 0, 'Feed was discarded');
+
+  // Case 19b: Original Vampire at 2 wounds takes 1 wound + 1 Stake -> prompted for Feed -> saves self!
+  gm13.readyNextRound(r13.code, h13);
+  vamp.wounds = 2; vamp.keepDown = [{ uid: 'f2', cardId: 'feed' }];
+  hum.wounds = 0; hum.keepDown = [];
+  hun.wounds = 0; hun.keepDown = [];
+  r13.phase = 'play_phase';
+  hum.chosenCards = [{ uid: 'w13b', cardId: 'wound' }, { uid: 'g13d', cardId: 'garlic' }];
+  vamp.chosenCards = [{ uid: 'g13e', cardId: 'garlic' }, { uid: 'd13e', cardId: 'dodge' }];
+  hun.chosenCards = [{ uid: 'sk13', cardId: 'stake' }, { uid: 'd13f', cardId: 'dodge' }];
+  gm13.submitPlayCards(r13.code, hum.id, [{ cardUid: 'w13b', targetId: vamp.id }, { cardUid: 'g13d', targetId: hun.id }]);
+  gm13.submitPlayCards(r13.code, vamp.id, [{ cardUid: 'g13e', targetId: hum.id }, { cardUid: 'd13e', targetId: hun.id }]);
+  gm13.submitPlayCards(r13.code, hun.id, [{ cardUid: 'sk13', targetId: vamp.id }, { cardUid: 'd13f', targetId: hum.id }]);
+  const vFeedPrompt = r13.pendingPrompts.find((pr) => pr.type === 'choose_feed_save' && pr.playerId === vamp.id);
+  assert.ok(vFeedPrompt, 'Vampire about to be Staked MUST be prompted to use Feed');
+  gm13.submitPromptChoice(r13.code, vamp.id, vFeedPrompt.id, { targetId: hum.id });
+  assert.equal(vamp.alive, true, 'Feed dropped Vampire below lethal Stake threshold!');
+  assert.equal(vamp.wounds, 3, 'Vampire survived at 3 wounds (2 - 1 + 1 + 1)');
+
+  // Case 19c: Declining Feed lets player be slain
+  gm13.readyNextRound(r13.code, h13);
+  hum.wounds = 2; hum.keepDown = [{ uid: 'f3', cardId: 'feed' }];
+  r13.phase = 'play_phase';
+  hum.chosenCards = [{ uid: 'g13g', cardId: 'garlic' }, { uid: 'd13g', cardId: 'dodge' }];
+  vamp.chosenCards = [{ uid: 'w13c', cardId: 'wound' }, { uid: 'g13h', cardId: 'garlic' }];
+  hun.chosenCards = [{ uid: 'g13i', cardId: 'garlic' }, { uid: 'd13i', cardId: 'dodge' }];
+  gm13.submitPlayCards(r13.code, hum.id, [{ cardUid: 'g13g', targetId: vamp.id }, { cardUid: 'd13g', targetId: hun.id }]);
+  gm13.submitPlayCards(r13.code, vamp.id, [{ cardUid: 'w13c', targetId: hum.id }, { cardUid: 'g13h', targetId: hun.id }]);
+  gm13.submitPlayCards(r13.code, hun.id, [{ cardUid: 'g13i', targetId: hum.id }, { cardUid: 'd13i', targetId: vamp.id }]);
+  const declinePrompt = r13.pendingPrompts.find((pr) => pr.type === 'choose_feed_save' && pr.playerId === hum.id);
+  assert.ok(declinePrompt, 'Decline test prompt fired');
+  gm13.submitPromptChoice(r13.code, hum.id, declinePrompt.id, { skip: true });
+  assert.equal(hum.alive, false, 'Declining Feed allows player to be slain');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

@@ -32,6 +32,7 @@ import {
   removeKeepDownByUid,
   runVampireCheckSummary,
   stakeCountsAsLethalStake,
+  wouldBeSlain,
 } from './resolution.js';
 
 const SEAL_CODES = [
@@ -1279,6 +1280,41 @@ export class GameManager {
           }
         }
       }
+    } else if (prompt.type === 'choose_feed_save') {
+      const b = room.pendingAttacks.get(player.id);
+      if (!choice?.skip && choice?.targetId && b && player.wounds > 0) {
+        const target = room.players.find(
+          (pl) => pl.id === choice.targetId && pl.alive && pl.id !== player.id
+        );
+        if (target) {
+          const card = removeKeepDownByType(player, 'feed');
+          if (card) {
+            this.discardCard(room, card);
+            applyFeedTransfer(player, target);
+            room.roundEvents.push(
+              `🩸 ${player.name} used Feed to dodge death — transferred 1 wound to ${target.name} (non-lethal)!`
+            );
+            // If STILL about to be slain and holding another Feed card (with wounds left), ask again!
+            const remainingFeeds = player.keepDown.filter((c) => c.cardId === 'feed');
+            const otherLiving = room.players.some((pl) => pl.alive && pl.id !== player.id);
+            if (
+              remainingFeeds.length > 0 &&
+              player.wounds > 0 &&
+              otherLiving &&
+              wouldBeSlain(player, b.settledNetWounds || 0, b.settledNetStakes || 0)
+            ) {
+              room.pendingPrompts.push({
+                id: crypto.randomUUID(),
+                type: 'choose_feed_save',
+                playerId: player.id,
+                title: 'Still About to Be Slain — Use Feed?',
+                subtitle: `Discard another Feed to transfer 1 of your ${player.wounds} Wound(s) to another living player?`,
+                options: remainingFeeds.map((c) => ({ uid: c.uid, cardId: 'feed' })),
+              });
+            }
+          }
+        }
+      }
     } else if (prompt.type === 'choose_heal_type') {
       const b = room.pendingAttacks.get(player.id);
       const playerCursed = player.keepUp.some((c) => c.cardId === 'curse');
@@ -1426,7 +1462,157 @@ export class GameManager {
       }
     }
 
+    if (room.resolutionStage === 'heals') {
+      // Settle Dodge, Garlic, Heals, Bites, and Turned ONCE before checking last-chance Feed saves!
+      for (const p of room.players.filter((x) => x.alive)) {
+        const b = room.pendingAttacks.get(p.id);
+        if (!b || b.preDamageSettled) continue;
+        this.settlePreDamageBucket(room, p, b);
+      }
+
+      room.resolutionStage = 'last_chance_feed';
+      const living = room.players.filter((x) => x.alive);
+      if (living.length > 1) {
+        for (const p of living) {
+          const b = room.pendingAttacks.get(p.id);
+          if (!b) continue;
+          const feedCards = p.keepDown.filter((c) => c.cardId === 'feed');
+          if (
+            feedCards.length > 0 &&
+            p.wounds > 0 &&
+            wouldBeSlain(p, b.settledNetWounds, b.settledNetStakes)
+          ) {
+            room.pendingPrompts.push({
+              id: crypto.randomUUID(),
+              type: 'choose_feed_save',
+              playerId: p.id,
+              title: 'Last Chance — Use Feed?',
+              subtitle: `You are about to be slain! Discard Feed to transfer 1 of your ${p.wounds} Wound(s) to another living player?`,
+              options: feedCards.map((c) => ({ uid: c.uid, cardId: 'feed' })),
+            });
+          }
+        }
+      }
+      if (room.pendingPrompts.length > 0) {
+        room.phase = 'resolving_choices';
+        room.updatedAt = Date.now();
+        this.emit(room);
+        this.scheduleBotPromptAnswers(room);
+        return;
+      }
+    }
+
     this.finalizeRoundSettlement(room);
+  }
+
+  settlePreDamageBucket(room, p, b) {
+    const isCursed = p.keepUp.some((c) => c.cardId === 'curse');
+
+    let netWounds = b.wounds;
+    let netStakes = b.stakes;
+    let dodgeBlocks = 0;
+    if (!p.underTerror) {
+      dodgeBlocks = Math.min(b.dodgeInstants, netWounds);
+      netWounds -= dodgeBlocks;
+      const leftoverDodge = b.dodgeInstants - dodgeBlocks;
+      const stakeIsLethal = stakeCountsAsLethalStake(p, p.wounds + netWounds);
+      if (leftoverDodge > 0 && netStakes > 0 && !stakeIsLethal) {
+        const stakeBlocked = Math.min(leftoverDodge, netStakes);
+        netStakes -= stakeBlocked;
+        dodgeBlocks += stakeBlocked;
+      }
+    }
+
+    const garlicBlocks = p.underTerror ? 0 : Math.min(b.garlicInstants, b.bites);
+    let netBites = b.bites - garlicBlocks;
+    let healsUsed = 0;
+
+    const totalHeals = isCursed ? 0 : b.healInstants + b.peaceCount;
+    const healOneWound = () => {
+      const stakeIsLethal = stakeCountsAsLethalStake(p, p.wounds + netWounds);
+      if (netWounds > 0) {
+        netWounds -= 1;
+        return true;
+      }
+      if (netStakes > 0 && !stakeIsLethal) {
+        netStakes -= 1;
+        return true;
+      }
+      if (p.wounds > 0) {
+        p.wounds -= 1;
+        return true;
+      }
+      return false;
+    };
+    const healOneBite = () => {
+      if (netBites > 0) {
+        netBites -= 1;
+        return true;
+      }
+      if (p.biteTokens > 0) {
+        p.biteTokens -= 1;
+        return true;
+      }
+      return false;
+    };
+
+    const explicitChoices = isCursed ? [] : b.healChoices || [];
+    let appliedSoFar = 0;
+    for (const pick of explicitChoices) {
+      if (appliedSoFar >= totalHeals) break;
+      const didHeal = pick === 'bite' ? healOneBite() || healOneWound() : healOneWound() || healOneBite();
+      if (didHeal) {
+        healsUsed += 1;
+        appliedSoFar += 1;
+      }
+    }
+    for (let h = appliedSoFar; h < totalHeals; h++) {
+      if (healOneWound() || healOneBite()) {
+        healsUsed += 1;
+      }
+    }
+
+    // Apply Bites BEFORE Turned check
+    p.biteTokens += netBites;
+
+    // Evaluate Turned card received this round:
+    // - Cure + Turned same round => Cure wins (notify ONLY if Turned would actually have turned them!)
+    // - Player MUST have begun the round with >= 1 Bite token (b.bitesBefore > 0)
+    //   AND still have >= 1 Bite token (not healed away this round) to be Turned!
+    // - Player may hold at most 1 Turned card face-down at a time.
+    if (b.turnedCardReceived) {
+      const wouldActuallyTurn =
+        b.bitesBefore > 0 &&
+        p.biteTokens > 0 &&
+        p.role !== 'vampire' &&
+        p.turnedCount === 0 &&
+        !p.keepDown.some((c) => c.cardId === 'turned');
+
+      if (b.curedThisRound && wouldActuallyTurn) {
+        this.discardCard(room, b.turnedCardReceived);
+        room.roundCuredNotices.push({
+          playerId: p.id,
+          playerName: p.name,
+          crest: p.crest,
+          wasOriginal: false,
+          nullifiedTurned: true,
+        });
+        room.roundEvents.push(`✨ Cure nullified a Turned card played on ${p.name}!`);
+      } else if (!b.curedThisRound && wouldActuallyTurn) {
+        p.keepDown.push(b.turnedCardReceived);
+        p.turnedCount = 1;
+      } else {
+        this.discardCard(room, b.turnedCardReceived);
+      }
+    }
+
+    b.settledNetWounds = netWounds;
+    b.settledNetStakes = netStakes;
+    b.settledNetBites = netBites;
+    b.settledDodgeBlocks = dodgeBlocks;
+    b.settledGarlicBlocks = garlicBlocks;
+    b.settledHealsUsed = healsUsed;
+    b.preDamageSettled = true;
   }
 
   finalizeRoundSettlement(room) {
@@ -1437,111 +1623,16 @@ export class GameManager {
     for (const p of living) {
       const b = room.pendingAttacks.get(p.id);
       if (!b) continue;
-      const isCursed = p.keepUp.some((c) => c.cardId === 'curse');
-
-      // Apply Instant defenses (blocked if under Terror!)
-      let netWounds = b.wounds;
-      let netStakes = b.stakes;
-      let dodgeBlocks = 0;
-      if (!p.underTerror) {
-        dodgeBlocks = Math.min(b.dodgeInstants, netWounds);
-        netWounds -= dodgeBlocks;
-        const leftoverDodge = b.dodgeInstants - dodgeBlocks;
-        // Recompute AFTER dodgeBlocks: if Dodge prevented the 3rd wound, Stake counts as a Wound!
-        const stakeIsLethal = stakeCountsAsLethalStake(p, p.wounds + netWounds);
-        if (leftoverDodge > 0 && netStakes > 0 && !stakeIsLethal) {
-          const stakeBlocked = Math.min(leftoverDodge, netStakes);
-          netStakes -= stakeBlocked;
-          dodgeBlocks += stakeBlocked;
-        }
+      if (!b.preDamageSettled) {
+        this.settlePreDamageBucket(room, p, b);
       }
 
-      const garlicBlocks = p.underTerror ? 0 : Math.min(b.garlicInstants, b.bites);
-      let netBites = b.bites - garlicBlocks;
-      let healsUsed = 0;
-
-      // Healing (Heal + Peace) if NOT Cursed:
-      // 1) Apply player's explicit choices ('wound' or 'bite') first
-      // 2) Auto-apply any remaining heals (when only one target type exists)
-      const totalHeals = isCursed ? 0 : b.healInstants + b.peaceCount;
-      const healOneWound = () => {
-        const stakeIsLethal = stakeCountsAsLethalStake(p, p.wounds + netWounds);
-        if (netWounds > 0) {
-          netWounds -= 1;
-          return true;
-        }
-        if (netStakes > 0 && !stakeIsLethal) {
-          netStakes -= 1;
-          return true;
-        }
-        if (p.wounds > 0) {
-          p.wounds -= 1;
-          return true;
-        }
-        return false;
-      };
-      const healOneBite = () => {
-        if (netBites > 0) {
-          netBites -= 1;
-          return true;
-        }
-        if (p.biteTokens > 0) {
-          p.biteTokens -= 1;
-          return true;
-        }
-        return false;
-      };
-
-      const explicitChoices = isCursed ? [] : b.healChoices || [];
-      let appliedSoFar = 0;
-      for (const pick of explicitChoices) {
-        if (appliedSoFar >= totalHeals) break;
-        const didHeal = pick === 'bite' ? healOneBite() || healOneWound() : healOneWound() || healOneBite();
-        if (didHeal) {
-          healsUsed += 1;
-          appliedSoFar += 1;
-        }
-      }
-      for (let h = appliedSoFar; h < totalHeals; h++) {
-        if (healOneWound() || healOneBite()) {
-          healsUsed += 1;
-        }
-      }
-
-      // Apply Bites FIRST so same-round Bite + Turned works accurately!
-      p.biteTokens += netBites;
-
-      // Evaluate Turned card received this round:
-      // - Cure + Turned same round => Cure wins, Turned is nullified!
-      // - Player MUST have begun the round with >= 1 Bite token (b.bitesBefore > 0)
-      //   AND still have >= 1 Bite token (not healed away this round) to be Turned!
-      // - Player may hold at most 1 Turned card face-down at a time.
-      if (b.turnedCardReceived) {
-        const wouldActuallyTurn =
-          b.bitesBefore > 0 &&
-          p.biteTokens > 0 &&
-          p.role !== 'vampire' &&
-          p.turnedCount === 0 &&
-          !p.keepDown.some((c) => c.cardId === 'turned');
-
-        if (b.curedThisRound && wouldActuallyTurn) {
-          this.discardCard(room, b.turnedCardReceived);
-          room.roundCuredNotices.push({
-            playerId: p.id,
-            playerName: p.name,
-            crest: p.crest,
-            wasOriginal: false,
-            nullifiedTurned: true,
-          });
-          room.roundEvents.push(`✨ Cure nullified a Turned card played on ${p.name}!`);
-        } else if (!b.curedThisRound && wouldActuallyTurn) {
-          p.keepDown.push(b.turnedCardReceived);
-          p.turnedCount = 1;
-          // Do NOT announce — secret conversion!
-        } else {
-          this.discardCard(room, b.turnedCardReceived);
-        }
-      }
+      const netWounds = b.settledNetWounds;
+      const netStakes = b.settledNetStakes;
+      const netBites = b.settledNetBites;
+      const dodgeBlocks = b.settledDodgeBlocks;
+      const garlicBlocks = b.settledGarlicBlocks;
+      const healsUsed = b.settledHealsUsed;
 
       // Apply regular Wounds BEFORE Stakes!
       let died = false;

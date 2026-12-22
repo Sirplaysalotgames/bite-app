@@ -63,6 +63,7 @@ function getPromptHeaderCardId(prompt: ActionPrompt): BiteCardId | null {
   if (prompt.type === 'choose_revolver_target') return 'revolver';
   if (prompt.type === 'choose_crossbow_target') return 'crossbow';
   if (prompt.type === 'choose_heal_type') return 'heal';
+  if (prompt.type === 'choose_feed_save') return 'feed';
   if (prompt.type === 'suspicion_flip') return 'suspicion';
   if (prompt.type === 'choose_mob_discard') return 'mob';
   if (prompt.type === 'discard_keep_down') {
@@ -984,6 +985,41 @@ export function GameTableScreen({
                       ))}
                   </View>
                 </ScrollView>
+              )}
+
+              {activePrompt.type === 'choose_feed_save' && (
+                <View style={styles.choiceList}>
+                  <ScrollView style={{ maxHeight: 240, width: '100%' }}>
+                    <View style={styles.choiceList}>
+                      {gameState.players
+                        .filter((p) => p.alive && !p.isSelf)
+                        .map((p) => (
+                          <Pressable
+                            key={p.id}
+                            onPress={() => {
+                              playCardFlick();
+                              onSubmitChoice(activePrompt.id, { targetId: p.id });
+                            }}
+                            style={styles.choiceBtn}
+                          >
+                            <View style={styles.inlineStatRow}>
+                              <Text style={styles.choiceBtnText}>
+                                {p.crest} {p.name} •{' '}
+                              </Text>
+                              <WoundTokenIcon size={14} />
+                              <Text style={styles.choiceBtnText}> {p.wounds}</Text>
+                            </View>
+                          </Pressable>
+                        ))}
+                    </View>
+                  </ScrollView>
+                  <Pressable
+                    onPress={() => onSubmitChoice(activePrompt.id, { skip: true })}
+                    style={styles.secondaryBtn}
+                  >
+                    <Text style={styles.secondaryBtnText}>DECLINE (KEEP FEED)</Text>
+                  </Pressable>
+                </View>
               )}
 
               {activePrompt.type === 'choose_heal_type' && (

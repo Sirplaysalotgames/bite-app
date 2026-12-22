@@ -118,6 +118,13 @@ export function chooseBotPromptAnswer(prompt, player, room) {
   const living = room.players.filter((p) => p.alive);
   const others = living.filter((p) => p.id !== player.id);
 
+  if (prompt.type === 'choose_feed_save') {
+    const vamp = isVampireNow(player);
+    const pool = others.filter((p) => (vamp ? !isVampireNow(p) : true));
+    const chosen = (pool.length ? pickRandom(pool) : others[0]) || null;
+    return chosen ? { targetId: chosen.id } : { skip: true };
+  }
+
   if (prompt.type === 'choose_revolver_target' || prompt.type === 'choose_crossbow_target') {
     const vamp = isVampireNow(player);
     const pool = others.filter((p) => (vamp ? !isVampireNow(p) : true));
