@@ -804,6 +804,9 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(rev.wounds, 0, 'Eclipse prevented Revenant Daylight wound');
 
   // Unblocked Daylight by Remains holder wounds Revenant (5 wounds kills Revenant for good!)
+  // Re-ensure hum holds Remains (Eclipse's beginSelectionPick1 may have randomly drawn Reburial!)
+  for (const pl of rr.players) pl.keepUp = pl.keepUp.filter((c) => c.cardId !== 'remains');
+  hum.keepUp.push({ uid: 'rem_test2', cardId: 'remains' });
   rev.wounds = 4;
   hum.keepDown = [{ uid: 'dl2', cardId: 'daylight' }];
   rev.keepDown = [];
@@ -960,10 +963,11 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(rg.ghostDeck.length, 35, 'Ghost deck has exactly 35 cards');
   assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'blood_ritual').length, 4, '4 Blood Ritual in Ghost deck');
   assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'madness').length, 4, '4 Madness in Ghost deck');
-  assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'possession').length, 3, '3 Possession in Ghost deck');
+  assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'possession').length, 2, '2 Possession in Ghost deck');
   assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'cure').length, 1, '1 Cured in Ghost deck');
   assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'peace').length, 1, '1 Peace in Ghost deck');
-  assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'heal').length, 0, '0 Heal in Ghost deck');
+  assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'heal').length, 2, '2 Heal in Ghost deck');
+  assert.equal(rg.ghostDeck.filter((c) => c.cardId === 'truth').length, 1, '1 Truth in Ghost deck');
   assert.equal(rg.revenantDeck.length, 47, 'Revenant deck coexists with Ghost deck');
 
   const [rev, vamp, hun, hum1, hum2] = rg.players;

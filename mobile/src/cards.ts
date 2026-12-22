@@ -870,9 +870,10 @@ export const GHOST_CARD_COUNTS: Partial<Record<BiteCardId, number>> = {
   curse: 2,
   dodge: 2,
   fright: 2,
-  possession: 3,
+  possession: 2,
   hallucination: 2,
   haunted: 2,
+  heal: 2,
   knocked_out: 2,
   madness: 4,
   peace: 1,
@@ -880,7 +881,7 @@ export const GHOST_CARD_COUNTS: Partial<Record<BiteCardId, number>> = {
   revelation: 2,
   seeing_things: 2,
   terror: 2,
-  truth: 2,
+  truth: 1,
 };
 
 export const GHOST_CARD_IDS: BiteCardId[] = [
@@ -891,6 +892,7 @@ export const GHOST_CARD_IDS: BiteCardId[] = [
   'fright',
   'hallucination',
   'haunted',
+  'heal',
   'knocked_out',
   'madness',
   'peace',

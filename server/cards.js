@@ -717,16 +717,17 @@ export const ALL_CARD_DEFS = {
   ...GHOST_CARD_DEFS,
 };
 
-// Exact 35-card Ghost Expansion deck (official counts — no Heal in Ghost Deck)
+// Exact 35-card Ghost Expansion deck (official counts)
 export const GHOST_DECK_COUNTS = {
   blood_ritual: 4,
   cure: 1,
   curse: 2,
   dodge: 2,
   fright: 2,
-  possession: 3,
+  possession: 2,
   hallucination: 2,
   haunted: 2,
+  heal: 2,
   knocked_out: 2,
   madness: 4,
   peace: 1,
@@ -734,7 +735,7 @@ export const GHOST_DECK_COUNTS = {
   revelation: 2,
   seeing_things: 2,
   terror: 2,
-  truth: 2,
+  truth: 1,
 };
 
 // Exact 47-card Revenant deck counts
