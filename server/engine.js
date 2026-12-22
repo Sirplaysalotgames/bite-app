@@ -922,7 +922,12 @@ export class GameManager {
             // Per rulebook:
             // - Bite + Turned same round => Turned!
             // - Cure + Turned same round => Cured wins, Turned nullified!
-            bucket.turnedCardReceived = cardObj;
+            // - Limit: a player may hold at most 1 Turned card face-down at any time.
+            if (bucket.turnedCardReceived) {
+              this.discardCard(room, cardObj);
+            } else {
+              bucket.turnedCardReceived = cardObj;
+            }
           }
           break;
         case 'terror':
@@ -1487,9 +1492,14 @@ export class GameManager {
             nullifiedTurned: true,
           });
           room.roundEvents.push(`✨ Cure nullified a Turned card played on ${p.name}!`);
-        } else if (p.biteTokens > 0 && p.role !== 'vampire') {
+        } else if (
+          p.biteTokens > 0 &&
+          p.role !== 'vampire' &&
+          p.turnedCount === 0 &&
+          !p.keepDown.some((c) => c.cardId === 'turned')
+        ) {
           p.keepDown.push(b.turnedCardReceived);
-          p.turnedCount += 1;
+          p.turnedCount = 1;
           // Do NOT announce — secret conversion!
         } else {
           this.discardCard(room, b.turnedCardReceived);

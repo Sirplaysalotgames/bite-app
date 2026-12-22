@@ -502,4 +502,42 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(th.turnedCount, 0, 'Turned Hunter reverted');
 }
 
+// 15. Verify a player may hold at most 1 Turned card face-down at any time
+{
+  const gm9 = new GameManager(() => {});
+  const { room: r9, playerId: h9 } = gm9.createRoom({ hostName: 'V1', crest: '🦇' });
+  gm9.joinRoom({ code: r9.code, name: 'V2', crest: '🍷' });
+  gm9.joinRoom({ code: r9.code, name: 'Vic', crest: '🕯️' });
+  gm9.startGame(r9.code, h9);
+  const [v1, v2, vic] = r9.players;
+  v1.role = 'vampire'; v2.role = 'vampire'; vic.role = 'human';
+  vic.biteTokens = 1; vic.turnedCount = 0; vic.keepDown = [];
+  r9.discard = [];
+
+  // Same-round double Turned -> only 1 kept, 1 discarded
+  r9.phase = 'play_phase';
+  v1.chosenCards = [{ uid: 't_d1', cardId: 'turned' }, { uid: 'g_d1', cardId: 'garlic' }];
+  v2.chosenCards = [{ uid: 't_d2', cardId: 'turned' }, { uid: 'g_d2', cardId: 'garlic' }];
+  vic.chosenCards = [{ uid: 'g_d3', cardId: 'garlic' }, { uid: 'd_d3', cardId: 'dodge' }];
+  gm9.submitPlayCards(r9.code, v1.id, [{ cardUid: 't_d1', targetId: vic.id }, { cardUid: 'g_d1', targetId: v2.id }]);
+  gm9.submitPlayCards(r9.code, v2.id, [{ cardUid: 't_d2', targetId: vic.id }, { cardUid: 'g_d2', targetId: v1.id }]);
+  gm9.submitPlayCards(r9.code, vic.id, [{ cardUid: 'g_d3', targetId: v1.id }, { cardUid: 'd_d3', targetId: v2.id }]);
+  assert.equal(vic.turnedCount, 1, 'Double Turned in same round caps at 1');
+  assert.equal(vic.keepDown.filter((c) => c.cardId === 'turned').length, 1);
+  assert.equal(r9.discard.filter((c) => c.cardId === 'turned').length, 1, 'Extra Turned card returned to discard');
+
+  // Next round: already-Turned player receives another Turned -> stays at 1, discarded!
+  gm9.readyNextRound(r9.code, h9);
+  r9.phase = 'play_phase';
+  v1.chosenCards = [{ uid: 't_d3', cardId: 'turned' }, { uid: 'g_d4', cardId: 'garlic' }];
+  v2.chosenCards = [{ uid: 'g_d5', cardId: 'garlic' }, { uid: 'd_d5', cardId: 'dodge' }];
+  vic.chosenCards = [{ uid: 'g_d6', cardId: 'garlic' }, { uid: 'd_d6', cardId: 'dodge' }];
+  gm9.submitPlayCards(r9.code, v1.id, [{ cardUid: 't_d3', targetId: vic.id }, { cardUid: 'g_d4', targetId: v2.id }]);
+  gm9.submitPlayCards(r9.code, v2.id, [{ cardUid: 'g_d5', targetId: v1.id }, { cardUid: 'd_d5', targetId: vic.id }]);
+  gm9.submitPlayCards(r9.code, vic.id, [{ cardUid: 'g_d6', targetId: v1.id }, { cardUid: 'd_d6', targetId: v2.id }]);
+  assert.equal(vic.turnedCount, 1, 'Already-Turned player cannot hold more than 1 Turned card');
+  assert.equal(vic.keepDown.filter((c) => c.cardId === 'turned').length, 1);
+  assert.equal(r9.discard.filter((c) => c.cardId === 'turned').length, 2, '2nd extra Turned card discarded');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');
