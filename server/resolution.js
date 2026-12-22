@@ -177,10 +177,14 @@ export function checkWinCondition(players, { revenantWon = false } = {}) {
     };
   }
   const living = players.filter((p) => p.alive);
-  const nonRevLiving = living.filter((p) => p.role !== 'revenant');
+  // Pre-rise Revenant behaves like a Human (still alive for Town/Vampire checks).
+  // Once killed the 1st time (revenantRisen), Revenant is considered Dead for all other teams' objectives!
+  const nonRevLiving = living.filter((p) => !(p.role === 'revenant' && p.revenantRisen));
   const livingTurnedHunters = nonRevLiving.filter((p) => isTurnedHunter(p));
   const livingVampires = nonRevLiving.filter((p) => getTeamNow(p) === 'vampires');
-  const livingTown = nonRevLiving.filter((p) => getTeamNow(p) === 'town');
+  const livingTown = nonRevLiving.filter(
+    (p) => getTeamNow(p) === 'town' || (p.role === 'revenant' && !p.revenantRisen)
+  );
   const livingHunters = nonRevLiving.filter((p) => p.role === 'hunter' && !isTurnedHunter(p));
   const livingOrigVamps = nonRevLiving.filter((p) => p.role === 'vampire');
 

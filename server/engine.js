@@ -2188,7 +2188,7 @@ export class GameManager {
     // - Non-Turned Humans and non-Turned Hunters are cleared to [].
     // - Other Vampires do NOT learn that a Turned Hunter is a Hunter (they appear as a Vampire ally).
     let vampireCheckMessage = null;
-    if (newlyEliminated.length > 0) {
+    if (newlyEliminated.length > 0 || room.roundRevenantRisenNotices.length > 0) {
       vampireCheckMessage = runVampireCheckSummary(room.players);
       const eyesOpenVampires = room.players.filter((pl) => isVampireNow(pl));
       for (const pl of room.players) {

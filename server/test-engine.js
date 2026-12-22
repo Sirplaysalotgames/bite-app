@@ -842,6 +842,36 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   rw.phase = 'play_phase';
   assert.equal(gmWin.useRemoveRevenantStatus(rw.code, hm.id, 'haunted').ok, true);
   assert.equal(hm.keepUp.length, 0, 'Cross removed Haunted status');
+
+  // Official rulebook check: pre-rise Revenant counts as alive Human against Vampires win;
+  // once risen (1st death), Revenant is considered Dead for all other teams' objectives!
+  assert.equal(
+    checkWinCondition([
+      { alive: true, role: 'vampire', turnedCount: 0 },
+      { alive: true, role: 'revenant', revenantRisen: false, turnedCount: 0 },
+    ]),
+    null,
+    'Pre-rise Revenant blocks Vampire win (behaves like Human)'
+  );
+  assert.equal(
+    checkWinCondition([
+      { alive: true, role: 'vampire', turnedCount: 0 },
+      { alive: true, role: 'revenant', revenantRisen: true, turnedCount: 0 },
+    ])?.winner,
+    'vampires',
+    'Post-rise Revenant is considered Dead for Vampire win condition'
+  );
+  assert.equal(
+    checkWinCondition(
+      [
+        { alive: true, role: 'vampire', turnedCount: 0 },
+        { alive: true, role: 'revenant', revenantRisen: true, turnedCount: 0 },
+      ],
+      { revenantWon: true }
+    )?.winner,
+    'revenant',
+    'Revenant wins ties when completing objective simultaneously with another team'
+  );
 }
 
 console.log('✓ All Official Bite Rulebook tests passed!');
