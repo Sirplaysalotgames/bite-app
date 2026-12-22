@@ -120,11 +120,18 @@ export default function App() {
         prev.phase === 'select_pick1' &&
         gs.phase === 'select_pick2'
       ) {
+        const livingPlayers = gs.players.filter((p) => p.alive);
+        const myIdx = livingPlayers.findIndex((p) => p.id === gs.viewerId);
+        const fallbackFrom =
+          myIdx >= 0 && livingPlayers.length > 1
+            ? livingPlayers[(myIdx - 1 + livingPlayers.length) % livingPlayers.length]?.name
+            : null;
         nextPhaseAnims.push({
           id: `pass_${gs.round}_${stamp}`,
           type: 'pass',
           round: gs.round,
           targetName: gs.passLeftTargetName,
+          fromName: gs.passFromName || fallbackFrom,
         });
       } else if (
         prev &&

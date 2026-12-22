@@ -203,6 +203,7 @@ export interface GameStateView {
   roundHolyWaterReveals: HolyWaterRevealNotice[];
   roundCuredNotices: CuredNotice[];
   passLeftTargetName: string | null;
+  passFromName?: string | null;
   minPlayers: number;
   maxPlayers: number;
   roleDistribution: RoleDistribution | null;

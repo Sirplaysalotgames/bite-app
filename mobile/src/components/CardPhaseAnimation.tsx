@@ -19,6 +19,7 @@ export interface CardPhaseAnimEvent {
   type: CardPhaseAnimType;
   round: number;
   targetName?: string | null;
+  fromName?: string | null;
 }
 
 interface CardPhaseAnimationProps {
@@ -92,7 +93,7 @@ export function CardPhaseAnimation({ event, onFinished }: CardPhaseAnimationProp
                   useNativeDriver: true,
                 }),
               ]),
-              Animated.delay(240),
+              Animated.delay(520),
               Animated.timing(bgOpacity, { toValue: 0, duration: 240, useNativeDriver: true }),
             ])
           : Animated.sequence([
@@ -147,9 +148,13 @@ export function CardPhaseAnimation({ event, onFinished }: CardPhaseAnimationProp
             {event.type === 'deal'
               ? 'Dealing 3 cards to your hand...'
               : event.type === 'pass'
-                ? event.targetName
-                  ? `Passing 2 cards left to ${event.targetName}`
-                  : 'Passing 2 cards to the left'
+                ? event.fromName
+                  ? event.targetName
+                    ? `Passed 2 left to ${event.targetName}\n2 new cards from ${event.fromName}`
+                    : `2 new cards came from ${event.fromName}`
+                  : event.targetName
+                    ? `Passing 2 cards left to ${event.targetName}`
+                    : 'Passing 2 cards to the left'
                 : 'Final unselected card discarded face-down'}
           </Text>
         </Animated.View>

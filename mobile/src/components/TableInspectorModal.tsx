@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CARD_DEFS, ROLE_DEFS } from '../cards';
+import { CARD_DEFS, ROLE_CARD_BACK_IMAGE, ROLE_DEFS } from '../cards';
 import { COLORS, FONTS } from '../theme';
 import { BiteCardId, GameStateView } from '../types';
 import { GameCard } from './GameCard';
@@ -145,12 +145,16 @@ export function TableInspectorModal({
                     </View>
                   </View>
 
-                  {/* Revealed Role Card (Slain players & publicly revealed roles) */}
-                  {rDef?.image && (!p.alive || p.roleRevealed) && (
-                    <View style={styles.subBlock}>
-                      <Text style={styles.subLabel}>
-                        {!p.alive ? 'SLAIN ROLE CARD' : 'REVEALED ROLE CARD'}
-                      </Text>
+                  {/* Role Card (Slain/revealed face-up, otherwise official gold-and-white Role Card Back) */}
+                  <View style={styles.subBlock}>
+                    <Text style={styles.subLabel}>
+                      {!p.alive
+                        ? 'SLAIN ROLE CARD'
+                        : p.roleRevealed
+                          ? 'REVEALED ROLE CARD'
+                          : 'ROLE CARD (HIDDEN)'}
+                    </Text>
+                    {rDef?.image && (!p.alive || p.roleRevealed) ? (
                       <Pressable
                         onPress={() => {
                           playCardFlick();
@@ -175,8 +179,27 @@ export function TableInspectorModal({
                           {p.curedOriginal ? 'Cured Vamp' : rDef.name}
                         </Text>
                       </Pressable>
-                    </View>
-                  )}
+                    ) : (
+                      <View style={focusedPlayer ? styles.cardItemLarge : styles.cardItem}>
+                        <View
+                          style={[
+                            styles.roleCardWrap,
+                            focusedPlayer ? styles.roleCardHand : styles.roleCardMini,
+                            { borderColor: COLORS.gold, backgroundColor: '#3A0308' },
+                          ]}
+                        >
+                          <Image
+                            source={ROLE_CARD_BACK_IMAGE}
+                            style={styles.roleCardImg}
+                            resizeMode="contain"
+                          />
+                        </View>
+                        <Text style={styles.cardName} numberOfLines={1}>
+                          Hidden Role
+                        </Text>
+                      </View>
+                    )}
+                  </View>
 
                   {/* Face-Down (Keep Down) Cards — Suspicion-revealed cards remain visibly face-up until discarded! */}
                   <View style={styles.subBlock}>

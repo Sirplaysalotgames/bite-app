@@ -1782,6 +1782,10 @@ export class GameManager {
       myLivingIdx >= 0 && living.length > 1
         ? living[(myLivingIdx + 1) % living.length]
         : null;
+    const passFromRight =
+      myLivingIdx >= 0 && living.length > 1
+        ? living[(myLivingIdx - 1 + living.length) % living.length]
+        : null;
 
     const isGameOver = room.phase === 'game_over';
 
@@ -1837,6 +1841,7 @@ export class GameManager {
       roundHolyWaterReveals: room.roundHolyWaterReveals || [],
       roundCuredNotices: room.roundCuredNotices || [],
       passLeftTargetName: passLeftTarget?.name || null,
+      passFromName: passFromRight?.name || null,
       minPlayers: MIN_PLAYERS,
       maxPlayers: MAX_PLAYERS,
       roleDistribution: getRoleDistribution(room.players.length),

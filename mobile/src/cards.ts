@@ -2,6 +2,7 @@ import { ImageSourcePropType } from 'react-native';
 import { BiteCardId, Role, RoleDistribution } from './types';
 
 export const CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/card_back.png');
+export const ROLE_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/role_card_back.jpg');
 export const PARLOR_BG_IMAGE: ImageSourcePropType = require('../assets/images/parlor_bg.jpg');
 export const BITE_LOGO_IMAGE: ImageSourcePropType = require('../assets/images/bite_logo.png');
 

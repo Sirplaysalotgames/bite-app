@@ -12,7 +12,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CARD_BACK_IMAGE, CARD_DEFS, ROLE_DEFS } from '../cards';
+import { CARD_BACK_IMAGE, CARD_DEFS, ROLE_CARD_BACK_IMAGE, ROLE_DEFS } from '../cards';
 import { COLORS, FONTS, SHADOWS } from '../theme';
 import { ActionPrompt, BiteCardId, GameStateView, PlayerView } from '../types';
 import { GameCard } from '../components/GameCard';
@@ -353,13 +353,22 @@ export function GameTableScreen({
               </View>
             ) : (
               <View style={styles.roleClosedRow}>
-                <Text style={styles.roleClosedText}>🔒 SECRET ROLE — TAP TO PEEK</Text>
-                <View style={styles.inlineStatRow}>
-                  <Text style={styles.peekSub}>Keep hidden • </Text>
-                  <WoundTokenIcon size={14} />
-                  <Text style={styles.peekSub}> {gameState.myWounds}  •  </Text>
-                  <BiteTokenIcon size={14} />
-                  <Text style={styles.peekSub}> {gameState.myBiteTokens}</Text>
+                <View style={styles.roleClosedBackWrap}>
+                  <Image
+                    source={ROLE_CARD_BACK_IMAGE}
+                    style={styles.roleCardThumbImg}
+                    resizeMode="contain"
+                  />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.roleClosedText}>SECRET ROLE — TAP TO PEEK</Text>
+                  <View style={styles.inlineStatRow}>
+                    <Text style={styles.peekSub}>Keep hidden • </Text>
+                    <WoundTokenIcon size={14} />
+                    <Text style={styles.peekSub}> {gameState.myWounds}  •  </Text>
+                    <BiteTokenIcon size={14} />
+                    <Text style={styles.peekSub}> {gameState.myBiteTokens}</Text>
+                  </View>
                 </View>
               </View>
             )}
@@ -1121,9 +1130,20 @@ const styles = StyleSheet.create({
   daylightBanner: { backgroundColor: 'rgba(240, 207, 107, 0.2)', borderWidth: 1, borderColor: COLORS.goldBright, borderRadius: 10, padding: 8, alignItems: 'center' },
   daylightText: { fontFamily: FONTS.bodyBold, fontSize: 13.5, color: COLORS.goldBright },
   roleBanner: { borderWidth: 1.3, borderRadius: 13, paddingHorizontal: 12, paddingVertical: 9 },
-  roleBannerHidden: { backgroundColor: 'rgba(28, 12, 22, 0.92)', borderColor: COLORS.goldHairline, alignItems: 'center' },
-  roleClosedRow: { alignItems: 'center' },
-  roleClosedText: { fontFamily: FONTS.display, fontSize: 12, letterSpacing: 1.5, color: COLORS.goldBright },
+  roleBannerHidden: { backgroundColor: 'rgba(28, 12, 22, 0.92)', borderColor: COLORS.goldHairline },
+  roleClosedRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  roleClosedBackWrap: {
+    width: 40,
+    height: 55,
+    borderRadius: 6,
+    borderWidth: 1.2,
+    borderColor: COLORS.gold,
+    backgroundColor: '#3A0308',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roleClosedText: { fontFamily: FONTS.display, fontSize: 11.5, letterSpacing: 1.2, color: COLORS.goldBright },
   peekSub: { fontFamily: FONTS.bodyItalic, fontSize: 13, color: COLORS.parchmentDim },
   roleOpenRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   roleThumbWrap: {
