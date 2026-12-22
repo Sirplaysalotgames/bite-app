@@ -734,4 +734,114 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(hum.alive, false, 'Declining Feed allows player to be slain');
 }
 
+// 20. Verify Revenant Expansion (decks, roles, rise, Remains, Eclipse, Daylight 5-wound kill, Revenant win, key cards)
+{
+  const gmRev = new GameManager(() => {});
+  const { room: rr, playerId: hr } = gmRev.createRoom({ hostName: 'Rev', crest: '🦇' });
+  gmRev.joinRoom({ code: rr.code, name: 'Vamp', crest: '🍷' });
+  gmRev.joinRoom({ code: rr.code, name: 'Hun', crest: '🗡️' });
+  gmRev.joinRoom({ code: rr.code, name: 'Hum', crest: '🕯️' });
+  assert.equal(gmRev.setExpansion(rr.code, hr, { revenantEnabled: true }).ok, true);
+  gmRev.startGame(rr.code, hr);
+
+  // 109 main cards (+4 Daylight) minus 12 dealt in Round 1 = 97 remaining!
+  assert.equal(rr.deck.length + rr.players.reduce((s, p) => s + p.hand.length, 0), 109, 'Revenant main deck has 109 cards (+4 Daylight)');
+  assert.equal(rr.revenantDeck.length, 47, 'Revenant deck has exactly 47 cards');
+  assert.equal(rr.players.filter((p) => p.role === 'revenant').length, 1, '1 Human replaced by Revenant');
+  assert.equal(rr.players.filter((p) => p.role === 'human').length, 1, '4P expansion has 1 Human (was 2)');
+
+  const [rev, vamp, hun, hum] = rr.players;
+  rev.role = 'revenant'; rev.revenantRisen = false; rev.revenantFinalDead = false;
+  vamp.role = 'vampire'; hun.role = 'hunter'; hum.role = 'human';
+
+  // Revenant dies at 3 wounds -> immediately rises, role revealed, Remains shuffled into main deck!
+  rev.wounds = 2;
+  rr.phase = 'play_phase';
+  rev.chosenCards = [{ uid: 'rg1', cardId: 'garlic' }, { uid: 'rg2', cardId: 'dodge' }];
+  vamp.chosenCards = [{ uid: 'rw1', cardId: 'wound' }, { uid: 'rg3', cardId: 'garlic' }];
+  hun.chosenCards = [{ uid: 'rg4', cardId: 'garlic' }, { uid: 'rg5', cardId: 'dodge' }];
+  hum.chosenCards = [{ uid: 'rg6', cardId: 'garlic' }, { uid: 'rg7', cardId: 'dodge' }];
+  gmRev.submitPlayCards(rr.code, rev.id, [{ cardUid: 'rg1', targetId: vamp.id }, { cardUid: 'rg2', targetId: hun.id }]);
+  gmRev.submitPlayCards(rr.code, vamp.id, [{ cardUid: 'rw1', targetId: rev.id }, { cardUid: 'rg3', targetId: hun.id }]);
+  gmRev.submitPlayCards(rr.code, hun.id, [{ cardUid: 'rg4', targetId: hum.id }, { cardUid: 'rg5', targetId: vamp.id }]);
+  gmRev.submitPlayCards(rr.code, hum.id, [{ cardUid: 'rg6', targetId: vamp.id }, { cardUid: 'rg7', targetId: hun.id }]);
+
+  assert.equal(rev.alive, true, 'Revenant rises immediately after 1st death');
+  assert.equal(rev.revenantRisen, true);
+  assert.equal(rev.roleRevealed, true);
+  assert.equal(rev.wounds, 0);
+  assert.ok(rr.deck.some((c) => c.cardId === 'remains'), 'Remains shuffled into main deck!');
+
+  // Risen Revenant is immune to normal Wounds/Claws and cannot be healed!
+  gmRev.readyNextRound(rr.code, hr);
+  rr.phase = 'play_phase';
+  rev.chosenCards = [{ uid: 'rc1', cardId: 'claws' }, { uid: 'rheal', cardId: 'heal' }];
+  vamp.chosenCards = [{ uid: 'rw2', cardId: 'wound' }, { uid: 'rg8', cardId: 'garlic' }];
+  hun.chosenCards = [{ uid: 'rg9', cardId: 'garlic' }, { uid: 'rg10', cardId: 'dodge' }];
+  hum.chosenCards = [{ uid: 'rg11', cardId: 'garlic' }, { uid: 'rg12', cardId: 'dodge' }];
+  gmRev.submitPlayCards(rr.code, rev.id, [{ cardUid: 'rc1', targetId: hum.id }, { cardUid: 'rheal', targetId: rev.id }]);
+  gmRev.submitPlayCards(rr.code, vamp.id, [{ cardUid: 'rw2', targetId: rev.id }, { cardUid: 'rg8', targetId: hun.id }]);
+  gmRev.submitPlayCards(rr.code, hun.id, [{ cardUid: 'rg9', targetId: hum.id }, { cardUid: 'rg10', targetId: vamp.id }]);
+  gmRev.submitPlayCards(rr.code, hum.id, [{ cardUid: 'rg11', targetId: vamp.id }, { cardUid: 'rg12', targetId: hun.id }]);
+  assert.equal(rev.wounds, 0, 'Risen Revenant immune to normal wounds');
+  assert.equal(hum.wounds, 2, 'Claws dealt 2 wounds to Human');
+
+  // Remains drawn -> placed face-up on hum immediately!
+  rr.deck.push({ uid: 'rem_test', cardId: 'remains' });
+  const drawn = gmRev.drawForPlayer(rr, hum);
+  assert.ok(drawn.cardId !== 'remains', 'Remains replaced on draw');
+  assert.ok(hum.keepUp.some((c) => c.cardId === 'remains'), 'Remains placed immediately face-up');
+
+  // Eclipse blocks Daylight played by Remains holder!
+  hum.keepDown = [{ uid: 'dl1', cardId: 'daylight' }];
+  rev.keepDown = [{ uid: 'ec1', cardId: 'eclipse' }];
+  rr.phase = 'daylight_window';
+  gmRev.playDaylight(rr.code, hum.id);
+  const ecPrompt = rr.pendingPrompts.find((pr) => pr.type === 'choose_eclipse' && pr.playerId === rev.id);
+  assert.ok(ecPrompt, 'Eclipse prompt offered to Revenant');
+  gmRev.submitPromptChoice(rr.code, rev.id, ecPrompt.id, { cardUid: 'ec1' });
+  assert.equal(rr.daylightActive, false, 'Eclipse completely prevented Daylight');
+  assert.equal(rev.wounds, 0, 'Eclipse prevented Revenant Daylight wound');
+
+  // Unblocked Daylight by Remains holder wounds Revenant (5 wounds kills Revenant for good!)
+  rev.wounds = 4;
+  hum.keepDown = [{ uid: 'dl2', cardId: 'daylight' }];
+  rev.keepDown = [];
+  rr.phase = 'daylight_window';
+  gmRev.playDaylight(rr.code, hum.id);
+  assert.equal(rev.alive, false, '5th Daylight wound kills Revenant for good!');
+  assert.equal(rev.revenantFinalDead, true);
+  assert.equal(rr.phase, 'select_pick1', 'Game continues normally after Revenant final death');
+
+  // Revenant WIN condition: Remains holder dies while Revenant is risen!
+  const gmWin = new GameManager(() => {});
+  const { room: rw, playerId: hw } = gmWin.createRoom({ hostName: 'RevW', crest: '🦇' });
+  gmWin.joinRoom({ code: rw.code, name: 'VampW', crest: '🍷' });
+  gmWin.joinRoom({ code: rw.code, name: 'HunW', crest: '🗡️' });
+  gmWin.joinRoom({ code: rw.code, name: 'HumW', crest: '🕯️' });
+  gmWin.setExpansion(rw.code, hw, { revenantEnabled: true });
+  gmWin.startGame(rw.code, hw);
+  const [rv, vp, hn, hm] = rw.players;
+  rv.role = 'revenant'; rv.revenantRisen = true; rv.revenantFinalDead = false;
+  vp.role = 'vampire'; hn.role = 'hunter'; hm.role = 'human';
+  hm.keepUp = [{ uid: 'rem_w', cardId: 'remains' }]; hm.wounds = 2;
+  rw.phase = 'play_phase';
+  rv.chosenCards = [{ uid: 'kw1', cardId: 'wound' }, { uid: 'kw2', cardId: 'dodge' }];
+  vp.chosenCards = [{ uid: 'kw3', cardId: 'garlic' }, { uid: 'kw4', cardId: 'dodge' }];
+  hn.chosenCards = [{ uid: 'kw5', cardId: 'garlic' }, { uid: 'kw6', cardId: 'dodge' }];
+  hm.chosenCards = [{ uid: 'kw7', cardId: 'garlic' }, { uid: 'kw8', cardId: 'dodge' }];
+  gmWin.submitPlayCards(rw.code, rv.id, [{ cardUid: 'kw1', targetId: hm.id }, { cardUid: 'kw2', targetId: vp.id }]);
+  gmWin.submitPlayCards(rw.code, vp.id, [{ cardUid: 'kw3', targetId: hn.id }, { cardUid: 'kw4', targetId: rv.id }]);
+  gmWin.submitPlayCards(rw.code, hn.id, [{ cardUid: 'kw5', targetId: vp.id }, { cardUid: 'kw6', targetId: rv.id }]);
+  gmWin.submitPlayCards(rw.code, hm.id, [{ cardUid: 'kw7', targetId: vp.id }, { cardUid: 'kw8', targetId: hn.id }]);
+  assert.equal(rw.phase, 'game_over');
+  assert.equal(rw.finalResults.winner, 'revenant', 'Revenant WINS when Remains holder dies!');
+
+  // Haunted removal via Cross / Bible
+  hm.alive = true; hm.keepUp = [{ uid: 'ht1', cardId: 'haunted' }]; hm.keepDown = [{ uid: 'cr1', cardId: 'cross' }];
+  rw.phase = 'play_phase';
+  assert.equal(gmWin.useRemoveRevenantStatus(rw.code, hm.id, 'haunted').ok, true);
+  assert.equal(hm.keepUp.length, 0, 'Cross removed Haunted status');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

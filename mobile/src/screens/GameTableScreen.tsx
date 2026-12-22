@@ -24,16 +24,22 @@ interface GameTableScreenProps {
   gameState: GameStateView;
   onSubmitDraftPick: (cardUid: string) => void;
   onUnselectDraftPick: () => void;
-  onSubmitPlayCards: (assignments: { cardUid: string; targetId: string }[]) => void;
+  onSubmitPlayCards: (
+    assignments: { cardUid: string; targetId: string }[],
+    targetPlayerId?: string
+  ) => void;
   onUnselectPlayCards: () => void;
   onPlayDaylight: () => void;
   onSkipDaylight: () => void;
-  onTriggerKeepDown: (action: 'bait' | 'mob' | 'vervain_round' | 'vervain_curse') => void;
+  onTriggerKeepDown: (
+    action: 'bait' | 'mob' | 'vervain_round' | 'vervain_curse' | 'hallucination' | 'horror'
+  ) => void;
   onSkipPreResolve: () => void;
   onSubmitChoice: (
     promptId: string,
     choice: {
       targetId?: string;
+      targetIds?: string[];
       cardUid?: string;
       flipRole?: boolean;
       skip?: boolean;
@@ -42,6 +48,7 @@ interface GameTableScreenProps {
   ) => void;
   onUseFeed: (targetId: string) => void;
   onUseVervainCurse: () => void;
+  onRemoveStatusWithHoly?: (statusCardId: 'haunted' | 'vengeance') => void;
   onOpenRules: () => void;
   onLeave: () => void;
   hasOverlayActive?: boolean;
@@ -64,6 +71,11 @@ function getPromptHeaderCardId(prompt: ActionPrompt): BiteCardId | null {
   if (prompt.type === 'choose_crossbow_target') return 'crossbow';
   if (prompt.type === 'choose_heal_type') return 'heal';
   if (prompt.type === 'choose_feed_save') return 'feed';
+  if (prompt.type === 'choose_eclipse') return 'eclipse';
+  if (prompt.type === 'choose_hallucination_targets') return 'hallucination';
+  if (prompt.type === 'choose_horror_target') return 'horror';
+  if (prompt.type === 'choose_blood_lust_target') return 'blood_lust';
+  if (prompt.type === 'choose_rage_targets') return 'rage';
   if (prompt.type === 'suspicion_flip') return 'suspicion';
   if (prompt.type === 'choose_mob_discard') return 'mob';
   if (prompt.type === 'discard_keep_down') {
@@ -115,6 +127,7 @@ export function GameTableScreen({
   onSubmitChoice,
   onUseFeed,
   onUseVervainCurse,
+  onRemoveStatusWithHoly,
   onOpenRules,
   onLeave,
   hasOverlayActive = false,
@@ -128,6 +141,8 @@ export function GameTableScreen({
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorPlayerId, setInspectorPlayerId] = useState<string | null>(null);
   const [feedPickerOpen, setFeedPickerOpen] = useState(false);
+  const [multiTargets, setMultiTargets] = useState<string[]>([]);
+  const [possessedTargetPick, setPossessedTargetPick] = useState<Record<string, string>>({});
 
   const openInspector = (playerId: string | null = null) => {
     hapticLight();
@@ -155,6 +170,10 @@ export function GameTableScreen({
   const promptHeaderCardId = activePrompt ? getPromptHeaderCardId(activePrompt) : null;
 
   useEffect(() => {
+    setMultiTargets([]);
+  }, [activePrompt?.id]);
+
+  useEffect(() => {
     setDraftUid(null);
     setPlayMap({});
     setActivePlayCardUid(gameState.myChosenCards[0]?.uid || null);
@@ -180,6 +199,13 @@ export function GameTableScreen({
   const isCursed = gameState.myKeepUp.some((c) => c.cardId === 'curse');
   const hasBait = gameState.myKeepDown.some((c) => c.cardId === 'bait');
   const hasMob = gameState.myKeepDown.some((c) => c.cardId === 'mob');
+  const hasHallucination = gameState.myKeepDown.some((c) => c.cardId === 'hallucination');
+  const hasHorror = gameState.myKeepDown.some((c) => c.cardId === 'horror');
+  const hasCrossOrBible = gameState.myKeepDown.some(
+    (c) => c.cardId === 'cross' || c.cardId === 'bible'
+  );
+  const isHaunted = gameState.myKeepUp.some((c) => c.cardId === 'haunted');
+  const hasVengeance = gameState.myKeepUp.some((c) => c.cardId === 'vengeance');
 
   const draftCardAllowed = (cardId: string) => {
     if (gameState.phase !== 'select_pick2' || !gameState.myMustPlayAttack) return true;
@@ -256,7 +282,10 @@ export function GameTableScreen({
         <View style={styles.hudCenter}>
           <Text style={styles.brandText}>BITE</Text>
           <Text style={styles.roundText}>
-            RD {gameState.round} • {livingCount} ALIVE • {gameState.deckRemaining} IN DECK
+            RD {gameState.round} • {livingCount} ALIVE •{' '}
+            {gameState.myIsRisenRevenant
+              ? `${gameState.revenantDeckRemaining ?? 0} REV DECK`
+              : `${gameState.deckRemaining} IN DECK`}
           </Text>
         </View>
 
@@ -782,11 +811,137 @@ export function GameTableScreen({
                   </View>
                 </Pressable>
               )}
+              {hasCrossOrBible && isHaunted && onRemoveStatusWithHoly && gameState.myAlive && (
+                <Pressable
+                  onPress={() => {
+                    onRemoveStatusWithHoly('haunted');
+                    setVaultOpen(false);
+                  }}
+                  style={[styles.actionBtn, styles.cardActionBtn]}
+                >
+                  <CardThumb cardId="haunted" width={40} />
+                  <View style={styles.cardActionTextCol}>
+                    <Text style={styles.cardActionTitle}>REMOVE HAUNTED</Text>
+                    <Text style={styles.cardActionSub}>Discard Cross or Bible</Text>
+                  </View>
+                </Pressable>
+              )}
+              {hasCrossOrBible && hasVengeance && onRemoveStatusWithHoly && gameState.myAlive && (
+                <Pressable
+                  onPress={() => {
+                    onRemoveStatusWithHoly('vengeance');
+                    setVaultOpen(false);
+                  }}
+                  style={[styles.actionBtn, styles.cardActionBtn]}
+                >
+                  <CardThumb cardId="vengeance" width={40} />
+                  <View style={styles.cardActionTextCol}>
+                    <Text style={styles.cardActionTitle}>REMOVE VENGEANCE</Text>
+                    <Text style={styles.cardActionSub}>Discard Cross or Bible</Text>
+                  </View>
+                </Pressable>
+              )}
               <Pressable onPress={() => setVaultOpen(false)} style={styles.secondaryBtn}>
                 <Text style={styles.secondaryBtnText}>CLOSE</Text>
               </Pressable>
             </View>
           </View>
+        </View>
+      </Modal>
+
+      {/* POSSESSION CONTROLLER MODAL (play a possessed player's cards!) */}
+      <Modal
+        visible={
+          isPlayPhase &&
+          Boolean(gameState.possessedTargets && gameState.possessedTargets.length > 0) &&
+          !inspectorOpen &&
+          !hasOverlayActive &&
+          !activePrompt &&
+          !gameState.myCanPreResolve &&
+          !gameState.myCanPlayDaylight
+        }
+        transparent
+        animationType="fade"
+      >
+        <View style={styles.modalBg}>
+          {gameState.possessedTargets?.[0] && (() => {
+            const pt = gameState.possessedTargets[0];
+            const allAssigned =
+              pt.chosenCards.length > 0 &&
+              pt.chosenCards.every((c) => Boolean(possessedTargetPick[c.uid]));
+            const living = gameState.players.filter((p) => p.alive);
+            return (
+              <View style={styles.modalCard}>
+                <Text style={styles.modalTitle}>POSSESSION — {pt.name.toUpperCase()}</Text>
+                <CardThumb cardId="possession" width={64} />
+                <Text style={styles.modalSub}>
+                  You control {pt.crest} {pt.name} this round! Assign each card to a different living player:
+                </Text>
+                <ScrollView style={styles.promptScroll} contentContainerStyle={styles.choiceList}>
+                  {pt.chosenCards.map((c) => {
+                    const selectedTid = possessedTargetPick[c.uid];
+                    return (
+                      <View key={c.uid} style={{ gap: 6, width: '100%' }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                          <CardThumb cardId={c.cardId} width={44} />
+                          <Text style={styles.cardActionTitle}>
+                            {CARD_DEFS[c.cardId]?.name}
+                            {selectedTid
+                              ? ` → ${living.find((p) => p.id === selectedTid)?.name || ''}`
+                              : ''}
+                          </Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                          {living.map((p) => {
+                            const usedOther = Object.entries(possessedTargetPick).some(
+                              ([uid, tid]) => uid !== c.uid && tid === p.id
+                            );
+                            const isPicked = selectedTid === p.id;
+                            return (
+                              <Pressable
+                                key={`${c.uid}_${p.id}`}
+                                disabled={usedOther}
+                                onPress={() => {
+                                  playCardFlick();
+                                  setPossessedTargetPick((prev) => ({ ...prev, [c.uid]: p.id }));
+                                }}
+                                style={[
+                                  styles.vaultBtn,
+                                  isPicked && { borderColor: COLORS.goldBright, backgroundColor: COLORS.crimson },
+                                  usedOther && { opacity: 0.35 },
+                                ]}
+                              >
+                                <Text style={styles.vaultBtnText}>
+                                  {p.crest} {p.name}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    );
+                  })}
+                </ScrollView>
+                <Pressable
+                  disabled={!allAssigned}
+                  onPress={() => {
+                    playCardFlick();
+                    const assigns = pt.chosenCards.map((c) => ({
+                      cardUid: c.uid,
+                      targetId: possessedTargetPick[c.uid],
+                    }));
+                    onSubmitPlayCards(assigns, pt.id);
+                    setPossessedTargetPick({});
+                  }}
+                  style={[styles.actionBtn, !allAssigned && { opacity: 0.42 }]}
+                >
+                  <Text style={styles.actionBtnText}>
+                    SUBMIT {pt.name.toUpperCase()}’S PLAY
+                  </Text>
+                </Pressable>
+              </View>
+            );
+          })()}
         </View>
       </Modal>
 
@@ -923,6 +1078,36 @@ export function GameTableScreen({
                   </View>
                 </Pressable>
               )}
+              {hasHallucination && (
+                <Pressable
+                  onPress={() => {
+                    playCardFlick();
+                    onTriggerKeepDown('hallucination');
+                  }}
+                  style={[styles.actionBtn, styles.cardActionBtn]}
+                >
+                  <CardThumb cardId="hallucination" width={54} />
+                  <View style={styles.cardActionTextCol}>
+                    <Text style={styles.cardActionTitle}>PLAY HALLUCINATION</Text>
+                    <Text style={styles.cardActionSub}>Swap 2 players’ chosen hands</Text>
+                  </View>
+                </Pressable>
+              )}
+              {hasHorror && (
+                <Pressable
+                  onPress={() => {
+                    playCardFlick();
+                    onTriggerKeepDown('horror');
+                  }}
+                  style={[styles.actionBtn, styles.cardActionBtn]}
+                >
+                  <CardThumb cardId="horror" width={54} />
+                  <View style={styles.cardActionTextCol}>
+                    <Text style={styles.cardActionTitle}>PLAY HORROR</Text>
+                    <Text style={styles.cardActionSub}>Force 1 player to discard their hand</Text>
+                  </View>
+                </Pressable>
+              )}
             </ScrollView>
             <View style={styles.modalActions}>
               <Pressable onPress={() => openInspector(null)} style={styles.secondaryBtn}>
@@ -985,6 +1170,116 @@ export function GameTableScreen({
                       ))}
                   </View>
                 </ScrollView>
+              )}
+
+              {activePrompt.type === 'choose_eclipse' && (
+                <View style={styles.choiceList}>
+                  {activePrompt.options?.[0] && (
+                    <Pressable
+                      onPress={() => {
+                        playCardFlick();
+                        onSubmitChoice(activePrompt.id, { cardUid: activePrompt.options![0].uid });
+                      }}
+                      style={styles.actionBtn}
+                    >
+                      <Text style={styles.actionBtnText}>DISCARD ECLIPSE (BLOCK DAYLIGHT)</Text>
+                    </Pressable>
+                  )}
+                  <Pressable
+                    onPress={() => onSubmitChoice(activePrompt.id, { skip: true })}
+                    style={styles.secondaryBtn}
+                  >
+                    <Text style={styles.secondaryBtnText}>ALLOW DAYLIGHT</Text>
+                  </Pressable>
+                </View>
+              )}
+
+              {(activePrompt.type === 'choose_blood_lust_target' ||
+                activePrompt.type === 'choose_horror_target') && (
+                <ScrollView style={{ maxHeight: 240, width: '100%' }}>
+                  <View style={styles.choiceList}>
+                    {gameState.players
+                      .filter(
+                        (p) =>
+                          p.alive &&
+                          (activePrompt.type !== 'choose_blood_lust_target' || !p.isSelf)
+                      )
+                      .map((p) => (
+                        <Pressable
+                          key={p.id}
+                          onPress={() => {
+                            playCardFlick();
+                            onSubmitChoice(activePrompt.id, { targetId: p.id });
+                          }}
+                          style={styles.choiceBtn}
+                        >
+                          <View style={styles.inlineStatRow}>
+                            <Text style={styles.choiceBtnText}>
+                              {p.crest} {p.name}
+                              {p.isSelf ? ' (You)' : ''} •{' '}
+                            </Text>
+                            <WoundTokenIcon size={14} />
+                            <Text style={styles.choiceBtnText}> {p.wounds}</Text>
+                          </View>
+                        </Pressable>
+                      ))}
+                  </View>
+                </ScrollView>
+              )}
+
+              {(activePrompt.type === 'choose_hallucination_targets' ||
+                activePrompt.type === 'choose_rage_targets') && (
+                <View style={styles.choiceList}>
+                  <ScrollView style={{ maxHeight: 220, width: '100%' }}>
+                    <View style={styles.choiceList}>
+                      {gameState.players
+                        .filter((p) => p.alive)
+                        .map((p) => {
+                          const picked = multiTargets.includes(p.id);
+                          return (
+                            <Pressable
+                              key={p.id}
+                              onPress={() => {
+                                hapticLight();
+                                setMultiTargets((prev) =>
+                                  prev.includes(p.id)
+                                    ? prev.filter((id) => id !== p.id)
+                                    : prev.length < 2
+                                      ? [...prev, p.id]
+                                      : [prev[1], p.id]
+                                );
+                              }}
+                              style={[
+                                styles.choiceBtn,
+                                picked && { borderColor: COLORS.goldBright, backgroundColor: 'rgba(139, 18, 40, 0.45)' },
+                              ]}
+                            >
+                              <Text style={styles.choiceBtnText}>
+                                {picked ? '✓ ' : ''}
+                                {p.crest} {p.name}
+                                {p.isSelf ? ' (You)' : ''}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                    </View>
+                  </ScrollView>
+                  <Pressable
+                    disabled={multiTargets.length !== 2}
+                    onPress={() => {
+                      playCardFlick();
+                      onSubmitChoice(activePrompt.id, { targetIds: multiTargets });
+                      setMultiTargets([]);
+                    }}
+                    style={[styles.actionBtn, multiTargets.length !== 2 && { opacity: 0.45 }]}
+                  >
+                    <Text style={styles.actionBtnText}>
+                      {activePrompt.type === 'choose_rage_targets'
+                        ? `CONFIRM 2 WOUND TARGETS (${multiTargets.length}/2)`
+                        : `SWAP 2 HANDS (${multiTargets.length}/2)`}
+                    </Text>
+                  </Pressable>
+                </View>
               )}
 
               {activePrompt.type === 'choose_feed_save' && (

@@ -20,6 +20,7 @@ interface LobbyScreenProps {
   onAddBot: () => void;
   onRemoveBot: (botId: string) => void;
   onSetTimer: (seconds: number) => void;
+  onSetExpansion: (revenantEnabled: boolean) => void;
   onStartGame: () => void;
   onLeave: () => void;
   onOpenRules: () => void;
@@ -39,6 +40,7 @@ export function LobbyScreen({
   onAddBot,
   onRemoveBot,
   onSetTimer,
+  onSetExpansion,
   onStartGame,
   onLeave,
   onOpenRules,
@@ -125,6 +127,11 @@ export function LobbyScreen({
                   🕯️ {dist.humans} Human{dist.humans === 1 ? '' : 's'}
                 </Text>
               </View>
+              {(dist.revenants || 0) > 0 && (
+                <View style={[styles.distPill, { borderColor: '#3FA865' }]}>
+                  <Text style={styles.distText}>🪦 {dist.revenants} Revenant</Text>
+                </View>
+              )}
             </View>
           ) : (
             <Text style={styles.distWait}>
@@ -133,6 +140,35 @@ export function LobbyScreen({
             </Text>
           )}
         </View>
+
+        {/* Optional Revenant Expansion Toggle */}
+        <Pressable
+          disabled={!gameState.isHost}
+          onPress={() => onSetExpansion(!gameState.revenantEnabled)}
+          style={[
+            styles.expansionCard,
+            gameState.revenantEnabled && styles.expansionCardOn,
+          ]}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={styles.expansionTitle}>
+              🪦 REVENANT EXPANSION {gameState.revenantEnabled ? '• ON' : '• OFF'}
+            </Text>
+            <Text style={styles.expansionSub}>
+              Replaces 1 Human with the Revenant, adds +4 Daylight cards, &amp; unlocks the 47-card Revenant Deck + Remains.
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.expansionToggle,
+              gameState.revenantEnabled && styles.expansionToggleOn,
+            ]}
+          >
+            <Text style={styles.expansionToggleText}>
+              {gameState.revenantEnabled ? 'ON' : 'OFF'}
+            </Text>
+          </View>
+        </Pressable>
 
         {/* Players */}
         <View style={styles.section}>
@@ -356,6 +392,51 @@ const styles = StyleSheet.create({
     color: COLORS.parchmentSoft,
   },
   section: { gap: 9 },
+  expansionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: 'rgba(18, 28, 22, 0.72)',
+    borderWidth: 1.2,
+    borderColor: 'rgba(63, 168, 101, 0.35)',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  expansionCardOn: {
+    backgroundColor: 'rgba(26, 68, 42, 0.45)',
+    borderColor: '#3FA865',
+  },
+  expansionTitle: {
+    fontFamily: FONTS.display,
+    fontSize: 11.5,
+    letterSpacing: 1.1,
+    color: '#7CE2A0',
+  },
+  expansionSub: {
+    fontFamily: FONTS.body,
+    fontSize: 13,
+    color: COLORS.parchmentSoft,
+    lineHeight: 16,
+    marginTop: 2,
+  },
+  expansionToggle: {
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.4)',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    backgroundColor: 'rgba(10, 4, 8, 0.6)',
+  },
+  expansionToggleOn: {
+    borderColor: '#7CE2A0',
+    backgroundColor: '#2E7D4C',
+  },
+  expansionToggleText: {
+    fontFamily: FONTS.display,
+    fontSize: 10.5,
+    color: COLORS.parchment,
+  },
   sectionHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',

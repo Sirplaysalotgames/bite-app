@@ -289,6 +289,11 @@ export function useGameClient() {
     (seconds: number) => sendRaw({ type: 'SET_TIMER', seconds }),
     [sendRaw]
   );
+  const setExpansion = useCallback(
+    (revenantEnabled: boolean) =>
+      sendRaw({ type: 'SET_EXPANSION', revenantEnabled }),
+    [sendRaw]
+  );
   const startGame = useCallback(() => sendRaw({ type: 'START_GAME' }), [sendRaw]);
   const submitDraftPick = useCallback(
     (cardUid: string) => sendRaw({ type: 'SUBMIT_DRAFT_PICK', cardUid }),
@@ -299,8 +304,8 @@ export function useGameClient() {
     [sendRaw]
   );
   const submitPlayCards = useCallback(
-    (assignments: { cardUid: string; targetId: string }[]) =>
-      sendRaw({ type: 'SUBMIT_PLAY_CARDS', assignments }),
+    (assignments: { cardUid: string; targetId: string }[], targetPlayerId?: string) =>
+      sendRaw({ type: 'SUBMIT_PLAY_CARDS', assignments, targetPlayerId }),
     [sendRaw]
   );
   const unselectPlayCards = useCallback(
@@ -310,7 +315,7 @@ export function useGameClient() {
   const playDaylight = useCallback(() => sendRaw({ type: 'PLAY_DAYLIGHT' }), [sendRaw]);
   const skipDaylight = useCallback(() => sendRaw({ type: 'SKIP_DAYLIGHT' }), [sendRaw]);
   const triggerKeepDown = useCallback(
-    (action: 'bait' | 'mob' | 'vervain_round' | 'vervain_curse') =>
+    (action: 'bait' | 'mob' | 'vervain_round' | 'vervain_curse' | 'hallucination' | 'horror') =>
       sendRaw({ type: 'TRIGGER_KEEP_DOWN', action }),
     [sendRaw]
   );
@@ -323,6 +328,7 @@ export function useGameClient() {
       promptId: string,
       choice: {
         targetId?: string;
+        targetIds?: string[];
         cardUid?: string;
         flipRole?: boolean;
         skip?: boolean;
@@ -337,6 +343,11 @@ export function useGameClient() {
   );
   const useVervainCurse = useCallback(
     () => sendRaw({ type: 'USE_VERVAIN_CURSE' }),
+    [sendRaw]
+  );
+  const removeStatusWithHoly = useCallback(
+    (statusCardId: 'haunted' | 'vengeance') =>
+      sendRaw({ type: 'REMOVE_STATUS_WITH_HOLY', statusCardId }),
     [sendRaw]
   );
   const readyNextRound = useCallback(
@@ -373,6 +384,7 @@ export function useGameClient() {
     addBot,
     removeBot,
     setTimer,
+    setExpansion,
     startGame,
     submitDraftPick,
     unselectDraftPick,
@@ -385,6 +397,7 @@ export function useGameClient() {
     submitChoice,
     useFeed,
     useVervainCurse,
+    removeStatusWithHoly,
     readyNextRound,
     playAgain,
     leaveRoom,

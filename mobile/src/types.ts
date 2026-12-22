@@ -1,4 +1,4 @@
-export type Role = 'human' | 'hunter' | 'vampire';
+export type Role = 'human' | 'hunter' | 'vampire' | 'revenant';
 
 export type BiteCardId =
   | 'bait'
@@ -27,7 +27,21 @@ export type BiteCardId =
   | 'torch'
   | 'turned'
   | 'vervain'
-  | 'wound';
+  | 'wound'
+  // Revenant Expansion cards
+  | 'blood_lust'
+  | 'claws'
+  | 'eclipse'
+  | 'hallucination'
+  | 'haunted'
+  | 'horror'
+  | 'poison'
+  | 'possession'
+  | 'rage'
+  | 'reburial'
+  | 'revelation'
+  | 'vengeance'
+  | 'remains';
 
 export type GamePhase =
   | 'lobby'
@@ -61,6 +75,7 @@ export interface RoleDistribution {
   vampires: number;
   hunters: number;
   humans: number;
+  revenants?: number;
 }
 
 export interface PlayerView {
@@ -103,7 +118,12 @@ export interface ActionPrompt {
     | 'suspicion_flip'
     | 'choose_defense'
     | 'choose_heal_type'
-    | 'choose_feed_save';
+    | 'choose_feed_save'
+    | 'choose_eclipse'
+    | 'choose_hallucination_targets'
+    | 'choose_horror_target'
+    | 'choose_blood_lust_target'
+    | 'choose_rage_targets';
   playerId: string;
   title: string;
   subtitle: string;
@@ -187,11 +207,30 @@ export interface FinalPlayerSummary {
 }
 
 export interface FinalResults {
-  winner: 'vampires' | 'town' | 'turned_hunter' | 'draw';
+  winner: 'vampires' | 'town' | 'turned_hunter' | 'revenant' | 'draw';
   title: string;
   subtitle: string;
   roundsPlayed: number;
   players: FinalPlayerSummary[];
+}
+
+export interface RevenantRisenNotice {
+  playerId: string;
+  playerName: string;
+  crest: string;
+}
+
+export interface RemainsFoundNotice {
+  playerId: string;
+  playerName: string;
+  crest: string;
+}
+
+export interface PossessedTargetView {
+  id: string;
+  name: string;
+  crest: string;
+  chosenCards: CardInstance[];
 }
 
 export interface GameStateView {
@@ -199,10 +238,14 @@ export interface GameStateView {
   phase: GamePhase;
   round: number;
   deckRemaining: number;
+  revenantEnabled?: boolean;
+  revenantDeckRemaining?: number;
   daylightActive: boolean;
   roundPeaceCount: number;
   roundHolyWaterReveals: HolyWaterRevealNotice[];
   roundCuredNotices: CuredNotice[];
+  roundRevenantRisenNotices?: RevenantRisenNotice[];
+  roundRemainsFoundNotices?: RemainsFoundNotice[];
   passLeftTargetName: string | null;
   passFromName?: string | null;
   minPlayers: number;
@@ -214,6 +257,9 @@ export interface GameStateView {
   viewerId: string;
   isHost: boolean;
   myRole: Role | null;
+  myIsRisenRevenant?: boolean;
+  myPossessedBy?: string | null;
+  possessedTargets?: PossessedTargetView[];
   myIsTurned: boolean;
   myIsTurnedHunter: boolean;
   myCuredOriginal: boolean;

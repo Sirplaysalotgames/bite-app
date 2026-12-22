@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ALL_CARD_IDS, CARD_DEFS, ROLE_DEFS, ROLE_TABLE } from '../cards';
+import { ALL_CARD_IDS, CARD_DEFS, REVENANT_CARD_IDS, ROLE_DEFS, ROLE_TABLE } from '../cards';
 import { COLORS, FONTS } from '../theme';
 import { GameCard } from './GameCard';
 
@@ -81,7 +81,7 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
             })}
 
             <Text style={[styles.sectionLabel, { marginTop: 8 }]}>SECRET ROLES</Text>
-            {(['vampire', 'hunter', 'human'] as const).map((rId) => {
+            {(['vampire', 'hunter', 'human', 'revenant'] as const).map((rId) => {
               const r = ROLE_DEFS[rId];
               return (
                 <View
@@ -102,6 +102,36 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
                   <View style={styles.cardMeta}>
                     <Text style={[styles.roleName, { color: r.accent }]}>{r.name}</Text>
                     <Text style={styles.cardDetail}>{r.goal}</Text>
+                  </View>
+                </View>
+              );
+            })}
+
+            <Text style={[styles.sectionLabel, { marginTop: 12 }]}>
+              REVENANT EXPANSION (OPTIONAL)
+            </Text>
+            <View style={[styles.howBox, { borderColor: 'rgba(63, 168, 101, 0.45)', backgroundColor: 'rgba(26, 68, 42, 0.24)' }]}>
+              <Text style={styles.howBody}>
+                • Adds <Text style={styles.gold}>+4 Daylight</Text> cards to the main deck (109 total) and replaces <Text style={styles.gold}>1 Human</Text> with the <Text style={styles.gold}>Revenant</Text>.{'\n'}
+                • <Text style={styles.gold}>Revenant goal:</Text> Die once (3 wounds) to rise, shuffle the <Text style={styles.gold}>Remains</Text> into the main deck, and play from the 47-card Revenant Deck. If the player holding the <Text style={styles.gold}>Remains</Text> dies, the <Text style={styles.gold}>Revenant WINS!</Text>{'\n'}
+                • <Text style={styles.gold}>Killing the Revenant:</Text> Cannot be healed. Can only be wounded by the <Text style={styles.gold}>Remains</Text> holder playing a successful <Text style={styles.gold}>Daylight</Text> card (dies at <Text style={styles.gold}>5 wounds</Text>).
+              </Text>
+            </View>
+            {REVENANT_CARD_IDS.map((id) => {
+              const def = CARD_DEFS[id];
+              return (
+                <View key={`rev_codex_${id}`} style={[styles.cardRow, { borderColor: 'rgba(63, 168, 101, 0.35)' }]}>
+                  <GameCard cardId={id} size="mini" />
+                  <View style={styles.cardMeta}>
+                    <View style={styles.cardNameRow}>
+                      <Text style={styles.cardName}>
+                        {def.name} <Text style={styles.countTag}>×{def.count}</Text>
+                      </Text>
+                      <Text style={[styles.cardBadge, { borderColor: '#3FA865', color: '#7CE2A0' }]}>
+                        {def.timing}
+                      </Text>
+                    </View>
+                    <Text style={styles.cardDetail}>{def.detail}</Text>
                   </View>
                 </View>
               );

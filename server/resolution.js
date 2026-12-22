@@ -1,9 +1,11 @@
 import {
-  CARD_DEFS,
+  ALL_CARD_DEFS,
+  REVENANT_FINAL_WOUNDS,
   getMortalLethalThreshold,
   getStakeLethalThreshold,
   getTeamNow,
   isMortalNow,
+  isRisenRevenant,
   isTurnedHunter,
   isVampireNow,
 } from './cards.js';
@@ -37,6 +39,8 @@ export function getDiscardableKeepDown(player) {
  * - Turned Human / Turned Hunter: cannot die from regular Wounds alone (needs Stake!)
  */
 export function applyWoundDamage(player, amount = 1) {
+  // Risen Revenant can ONLY be wounded via Daylight played by the Remains holder!
+  if (isRisenRevenant(player)) return false;
   let died = false;
   for (let i = 0; i < amount; i++) {
     player.wounds += 1;
@@ -73,6 +77,8 @@ export function stakeCountsAsLethalStake(player, woundsAfterRegularWounds) {
  * Applies a Stake attack (resolves AFTER regular Wounds).
  */
 export function applyStakeDamage(player) {
+  // Risen Revenant can ONLY be wounded via Daylight played by the Remains holder!
+  if (isRisenRevenant(player)) return { died: false, stakedVampire: false };
   const woundsBefore = player.wounds;
   if (stakeCountsAsLethalStake(player, woundsBefore)) {
     player.wounds += 1;
@@ -96,8 +102,11 @@ export function applyStakeDamage(player) {
  */
 export function wouldBeSlain(player, netWounds = 0, netStakes = 0) {
   if (!player.alive) return false;
+  if (isRisenRevenant(player)) return false;
   const clone = {
     role: player.role,
+    revenantRisen: player.revenantRisen,
+    revenantFinalDead: player.revenantFinalDead,
     turnedCount: player.turnedCount,
     curedOriginal: player.curedOriginal,
     curedNeedsExtraWound: player.curedNeedsExtraWound,
@@ -124,7 +133,7 @@ export function getEligibleDefenseCards(
   { wounds, bites, stakesAsWound, lethalStakes },
   { daylightActive, underTerror }
 ) {
-  if (underTerror) return [];
+  if (underTerror || player.keepUp?.some((c) => c.cardId === 'haunted')) return [];
   const totalWoundLike = wounds + stakesAsWound;
   const totalStakeLike = stakesAsWound + lethalStakes;
   const options = [];
@@ -140,11 +149,10 @@ export function getEligibleDefenseCards(
 /**
  * Feed transfers 1 wound non-lethally (target may exceed 3/4 wounds).
  */
-export function applyFeedTransfer(fromPlayer, toPlayer) {
-  if (fromPlayer.wounds <= 0) return false;
-  fromPlayer.wounds -= 1;
-  toPlayer.wounds += 1;
-  return true;
+export function applyRevenantDaylightWound(player) {
+  if (!isRisenRevenant(player)) return false;
+  player.wounds += 1;
+  return player.wounds >= REVENANT_FINAL_WOUNDS;
 }
 
 /**
@@ -153,20 +161,35 @@ export function applyFeedTransfer(fromPlayer, toPlayer) {
  * - Vampires win if all living players are Vampires (no Turned Hunter) AND all Hunters are dead.
  * - Humans & Hunters win if NO Vampires (Original, Turned Human, or Turned Hunter) remain alive.
  */
-export function checkWinCondition(players) {
+export function applyFeedTransfer(fromPlayer, toPlayer) {
+  if (fromPlayer.wounds <= 0) return false;
+  fromPlayer.wounds -= 1;
+  toPlayer.wounds += 1;
+  return true;
+}
+
+export function checkWinCondition(players, { revenantWon = false } = {}) {
+  if (revenantWon) {
+    return {
+      winner: 'revenant',
+      title: 'The Revenant Wins!',
+      subtitle: 'The bearer of the Remains has fallen — vengeance is complete!',
+    };
+  }
   const living = players.filter((p) => p.alive);
-  const livingTurnedHunters = living.filter((p) => isTurnedHunter(p));
-  const livingVampires = living.filter((p) => getTeamNow(p) === 'vampires');
-  const livingTown = living.filter((p) => getTeamNow(p) === 'town');
-  const livingHunters = living.filter((p) => p.role === 'hunter' && !isTurnedHunter(p));
-  const livingOrigVamps = living.filter((p) => p.role === 'vampire');
+  const nonRevLiving = living.filter((p) => p.role !== 'revenant');
+  const livingTurnedHunters = nonRevLiving.filter((p) => isTurnedHunter(p));
+  const livingVampires = nonRevLiving.filter((p) => getTeamNow(p) === 'vampires');
+  const livingTown = nonRevLiving.filter((p) => getTeamNow(p) === 'town');
+  const livingHunters = nonRevLiving.filter((p) => p.role === 'hunter' && !isTurnedHunter(p));
+  const livingOrigVamps = nonRevLiving.filter((p) => p.role === 'vampire');
 
   // Turned Hunter sole-survivor win
   if (
     livingTurnedHunters.length > 0 &&
     livingVampires.length === 0 &&
     livingTown.length === 0 &&
-    livingTurnedHunters.length === living.length
+    livingTurnedHunters.length === nonRevLiving.length
   ) {
     return {
       winner: 'turned_hunter',
@@ -197,7 +220,7 @@ export function checkWinCondition(players) {
     };
   }
 
-  // Vampires win: all living players are Vampires (no Town, no Turned Hunter) AND all Hunters dead
+  // Vampires win: all living non-Revenant players are Vampires AND all Hunters dead
   if (livingTown.length === 0 && livingTurnedHunters.length === 0 && livingHunters.length === 0) {
     return {
       winner: 'vampires',
@@ -238,5 +261,5 @@ export function mustPlayAttackFromHand(player) {
 }
 
 export function describeCardShort(cardId) {
-  return CARD_DEFS[cardId]?.name || cardId;
+  return ALL_CARD_DEFS[cardId]?.name || cardId;
 }

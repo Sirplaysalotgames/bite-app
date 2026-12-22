@@ -24,7 +24,9 @@ export type StatusEffectType =
   | 'heal'
   | 'cure'
   | 'slain'
-  | 'role_revealed';
+  | 'role_revealed'
+  | 'revenant_risen'
+  | 'remains_found';
 
 export interface StatusEffectEvent {
   id: string;
@@ -32,6 +34,8 @@ export interface StatusEffectEvent {
   amount: number;
   receivedCards?: BiteCardId[];
   roundNumber?: number;
+  actorName?: string;
+  actorCrest?: string;
   isTurnedHunter?: boolean;
   isCuredOriginal?: boolean;
   curedName?: string;
@@ -241,24 +245,13 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
   const isCure = event.type === 'cure';
   const isSlain = event.type === 'slain';
   const isRevealed = event.type === 'role_revealed';
-
-  const slainRoleDef = event.slainRole ? ROLE_DEFS[event.slainRole] : null;
-  const slainCardImg = isSlain
-    ? event.slainWasTurned
-      ? CARD_DEFS.turned.fullCardImage
-      : slainRoleDef?.image
-    : undefined;
-
-  const revealedRoleDef = event.revealedRole ? ROLE_DEFS[event.revealedRole] : null;
-  const revealedCardImg = isRevealed
-    ? event.revealedTurnedOnly
-      ? CARD_DEFS.turned.fullCardImage
-      : revealedRoleDef?.image
-    : undefined;
-
+  const isRevRisen = event.type === 'revenant_risen';
+  const isRemainsFound = event.type === 'remains_found';
   const isHolyWater = isRevealed && Boolean(event.holyWaterReveal);
 
-  const bgColor = isReceived
+  const bgColor = isRevRisen || isRemainsFound
+    ? 'rgba(8, 22, 14, 0.94)'
+    : isReceived
     ? 'rgba(12, 6, 11, 0.94)'
     : isHolyWater
     ? 'rgba(6, 16, 28, 0.92)'
@@ -276,7 +269,23 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                 ? 'rgba(20, 4, 12, 0.78)'
                 : 'rgba(28, 3, 7, 0.78)';
 
-  const flashColor = isReceived
+  const slainRoleDef = event.slainRole ? ROLE_DEFS[event.slainRole] : null;
+  const slainCardImg = isSlain
+    ? event.slainWasTurned
+      ? CARD_DEFS.turned.fullCardImage
+      : slainRoleDef?.image
+    : undefined;
+
+  const revealedRoleDef = event.revealedRole ? ROLE_DEFS[event.revealedRole] : null;
+  const revealedCardImg = isRevealed
+    ? event.revealedTurnedOnly
+      ? CARD_DEFS.turned.fullCardImage
+      : revealedRoleDef?.image
+    : undefined;
+
+  const flashColor = isRevRisen || isRemainsFound
+    ? '#3FA865'
+    : isReceived
     ? '#D4AF37'
     : isHolyWater
     ? '#6FB6E8'
@@ -293,7 +302,9 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
               : isBite
                 ? '#9E0E2A'
                 : '#CC1429';
-  const ringColor = isReceived
+  const ringColor = isRevRisen || isRemainsFound
+    ? '#7CE2A0'
+    : isReceived
     ? '#E8C55A'
     : isHolyWater
     ? '#9ED5FF'
@@ -311,7 +322,11 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                 ? '#E0344E'
                 : '#F2E6D0';
 
-  const title = isReceived
+  const title = isRevRisen
+    ? 'REVENANT RISEN!'
+    : isRemainsFound
+    ? 'REMAINS DRAWN!'
+    : isReceived
     ? receivedCards.length === 0
       ? 'NO CARDS RECEIVED'
       : receivedCards.length === 1
@@ -353,7 +368,11 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       ? 'Turned Vampire'
       : slainRoleDef?.name || 'Unknown';
 
-  const subtitle = isReceived
+  const subtitle = isRevRisen
+    ? `${event.actorCrest || ''} ${event.actorName || 'A player'} rose from the grave as THE REVENANT! The Remains are now shuffled into the main deck!`
+    : isRemainsFound
+    ? `${event.actorCrest || ''} ${event.actorName || 'A player'} drew the REMAINS! If they die, the Revenant WINS! Only their Daylight wounds the Revenant.`
+    : isReceived
     ? receivedCards.length === 0
       ? `You were not given any cards in Round ${event.roundNumber || ''}.`
       : receivedCards.length === 1
@@ -474,7 +493,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
             )}
             {isWound && <WoundTokenIcon size={156} />}
             {isBite && <BiteTokenIcon size={156} />}
-            {(isTurned || isHeal || isCure || isSlain || isRevealed) && (
+            {(isTurned || isHeal || isCure || isSlain || isRevealed || isRevRisen || isRemainsFound) && (
               <View style={styles.cardVisualRow}>
                 {isHolyWater && CARD_DEFS.holy_water.fullCardImage && (
                   <View style={styles.hwBadgeCard}>
@@ -492,12 +511,17 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                     isCure && { borderColor: '#FFF0B0' },
                     isSlain && { borderColor: '#FF6B80' },
                     isRevealed && { borderColor: COLORS.goldBright },
+                    (isRevRisen || isRemainsFound) && { borderColor: '#7CE2A0' },
                     isHolyWater && { borderColor: '#9ED5FF', width: 158, height: 215 },
                   ]}
                 >
                   <Image
                     source={
-                      isRevealed && revealedCardImg
+                      isRevRisen
+                        ? ROLE_DEFS.revenant.image
+                        : isRemainsFound
+                          ? CARD_DEFS.remains.fullCardImage
+                          : isRevealed && revealedCardImg
                         ? revealedCardImg
                         : isSlain && slainCardImg
                           ? slainCardImg

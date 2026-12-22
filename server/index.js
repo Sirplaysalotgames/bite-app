@@ -199,6 +199,14 @@ wss.on('connection', (ws) => {
         if (res?.error) send(ws, { type: 'ERROR', message: res.error });
         break;
       }
+      case 'SET_EXPANSION': {
+        if (!meta) return;
+        const res = gameManager.setExpansion(meta.roomCode, meta.playerId, {
+          revenantEnabled: Boolean(msg.revenantEnabled),
+        });
+        if (res?.error) send(ws, { type: 'ERROR', message: res.error });
+        break;
+      }
       case 'START_GAME':
       case 'PLAY_AGAIN': {
         if (!meta) return;
@@ -230,7 +238,12 @@ wss.on('connection', (ws) => {
       }
       case 'SUBMIT_PLAY_CARDS': {
         if (!meta) return;
-        const res = gameManager.submitPlayCards(meta.roomCode, meta.playerId, msg.assignments);
+        const res = gameManager.submitPlayCards(
+          meta.roomCode,
+          meta.playerId,
+          msg.assignments,
+          msg.targetPlayerId || null
+        );
         if (res?.error) send(ws, { type: 'ERROR', message: res.error });
         break;
       }
@@ -270,6 +283,16 @@ wss.on('connection', (ws) => {
       case 'USE_VERVAIN_CURSE': {
         if (!meta) return;
         const res = gameManager.useVervainRemoveCurse(meta.roomCode, meta.playerId);
+        if (res?.error) send(ws, { type: 'ERROR', message: res.error });
+        break;
+      }
+      case 'REMOVE_STATUS_WITH_HOLY': {
+        if (!meta) return;
+        const res = gameManager.useRemoveRevenantStatus(
+          meta.roomCode,
+          meta.playerId,
+          msg.statusCardId
+        );
         if (res?.error) send(ws, { type: 'ERROR', message: res.error });
         break;
       }

@@ -1,4 +1,4 @@
-import { CARD_DEFS, getTeamNow, isVampireNow } from './cards.js';
+import { ALL_CARD_DEFS, getTeamNow, isVampireNow } from './cards.js';
 import { mustPlayAttackFromHand } from './resolution.js';
 
 export const BOT_NAMES = [
@@ -68,7 +68,7 @@ export function chooseBotPlayAssignments(bot, room) {
   const assignments = [];
 
   for (const card of chosen) {
-    const def = CARD_DEFS[card.cardId];
+    const def = ALL_CARD_DEFS[card.cardId] || { allowSelf: true };
     let available = living.filter(
       (p) => !usedTargetIds.has(p.id) && (def.allowSelf || p.id !== bot.id)
     );
@@ -117,6 +117,33 @@ export function chooseBotPlayAssignments(bot, room) {
 export function chooseBotPromptAnswer(prompt, player, room) {
   const living = room.players.filter((p) => p.alive);
   const others = living.filter((p) => p.id !== player.id);
+
+  if (prompt.type === 'choose_eclipse') {
+    // Revenant blocks Daylight when holding Eclipse (especially if Remains holder played it!)
+    return prompt.options?.[0] ? { cardUid: prompt.options[0].uid } : { skip: true };
+  }
+
+  if (prompt.type === 'choose_blood_lust_target') {
+    return others[0] ? { targetId: others[0].id } : { skip: true };
+  }
+
+  if (prompt.type === 'choose_rage_targets') {
+    const first = others[0] || player;
+    const second = living.find((p) => p.id !== first.id) || first;
+    return { targetIds: [first.id, second.id] };
+  }
+
+  if (prompt.type === 'choose_horror_target') {
+    const target = others[0] || player;
+    return { targetId: target.id };
+  }
+
+  if (prompt.type === 'choose_hallucination_targets') {
+    if (living.length >= 2) {
+      return { targetIds: [living[0].id, living[1].id] };
+    }
+    return { skip: true };
+  }
 
   if (prompt.type === 'choose_feed_save') {
     const vamp = isVampireNow(player);

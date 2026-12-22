@@ -10,6 +10,7 @@ export const HUMAN_LETHAL_WOUNDS = 3;
 export const HUNTER_LETHAL_WOUNDS = 4;
 export const VAMPIRE_STAKE_WOUNDS = 3;
 export const TURNED_HUNTER_STAKE_WOUNDS = 4;
+export const REVENANT_FINAL_WOUNDS = 5;
 
 export const CARD_DEFS = {
   bait: {
@@ -430,13 +431,237 @@ export const ROLE_DISTRIBUTION = {
   10: { vampires: 2, hunters: 2, humans: 6 },
 };
 
+// Revenant Expansion cards (separate 47-card Revenant Deck + Remains in main deck)
+export const REVENANT_CARD_DEFS = {
+  blood_lust: {
+    id: 'blood_lust',
+    name: 'Blood Lust',
+    count: 2,
+    timing: 'Instant',
+    order: 3,
+    category: 'Misc',
+    accent: '#3FA865',
+    badge: 'GIVE 1 WND',
+    summary: 'You MUST give 1 of your own Wound tokens to another player.',
+    detail: 'Resolves with Wounds & Bites. Receiver picks another living player to transfer 1 of their own wounds to.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  claws: {
+    id: 'claws',
+    name: 'Claws',
+    count: 2,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#3FA865',
+    badge: '+2 WOUNDS',
+    summary: 'Target takes 2 Wound tokens.',
+    detail: 'Resolves with Wounds. Deals 2 Wound tokens to the target.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  eclipse: {
+    id: 'eclipse',
+    name: 'Eclipse',
+    count: 2,
+    timing: 'Keep Down',
+    order: 0,
+    category: 'Misc',
+    accent: '#3FA865',
+    badge: 'BLOCK DAY',
+    summary: 'Discard face-down to prevent a Daylight card.',
+    detail: 'Keep face-down. Discard when Daylight is played to completely prevent its effect (and prevent wounding the Revenant).',
+    storeMode: 'keep_down',
+    allowSelf: true,
+  },
+  hallucination: {
+    id: 'hallucination',
+    name: 'Hallucination',
+    count: 3,
+    timing: 'Keep Down',
+    order: 0,
+    category: 'Misc',
+    accent: '#3FA865',
+    badge: 'SWAP HANDS',
+    summary: 'After Selection, swap 2 living players’ chosen hands.',
+    detail: 'Keep face-down. Discard after Selection Phase to pick 2 living players — they trade their chosen cards this round.',
+    storeMode: 'keep_down',
+    allowSelf: true,
+  },
+  haunted: {
+    id: 'haunted',
+    name: 'Haunted',
+    count: 2,
+    timing: 'Keep Up',
+    order: 1,
+    category: 'Status',
+    accent: '#3FA865',
+    badge: 'NO DEFENSE',
+    summary: 'Face-up: cannot use defense cards until Cross or Bible.',
+    detail: 'Keep face-up. Blocks all defense cards until you discard a Cross or Bible from in front of you.',
+    storeMode: 'keep_up',
+    allowSelf: false,
+  },
+  horror: {
+    id: 'horror',
+    name: 'Horror',
+    count: 2,
+    timing: 'Keep Down',
+    order: 0,
+    category: 'Misc',
+    accent: '#3FA865',
+    badge: 'DUMP HAND',
+    summary: 'After Selection, force 1 player to discard their hand.',
+    detail: 'Keep face-down. Discard after Selection Phase to choose any living player — they discard all chosen cards this round.',
+    storeMode: 'keep_down',
+    allowSelf: true,
+  },
+  poison: {
+    id: 'poison',
+    name: 'Poison',
+    count: 2,
+    timing: 'Instant',
+    order: 1,
+    category: 'Status',
+    accent: '#3FA865',
+    badge: 'NO HEALING',
+    summary: 'Healing cards have no effect on you this round.',
+    detail: 'Heal and Peace have no effect on the receiver for the current round.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  possession: {
+    id: 'possession',
+    name: 'Possession',
+    count: 3,
+    timing: 'Keep Up',
+    order: 1,
+    category: 'Status',
+    accent: '#3FA865',
+    badge: 'CONTROL NEXT',
+    summary: 'Sender plays your cards for you next round.',
+    detail: 'Keep face-up. Next round, the player who gave you Possession assigns your targets for you. Discarded after that round.',
+    storeMode: 'keep_up',
+    allowSelf: false,
+  },
+  rage: {
+    id: 'rage',
+    name: 'Rage',
+    count: 3,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#3FA865',
+    badge: 'WOUND 2',
+    summary: 'Receiver MUST choose 2 players to Wound (1 each).',
+    detail: 'Resolves at the same time as Revolvers. May choose yourself for one of them.',
+    storeMode: 'instant',
+    allowSelf: true,
+  },
+  reburial: {
+    id: 'reburial',
+    name: 'Reburial',
+    count: 1,
+    timing: 'Keep Up',
+    order: 0,
+    category: 'Misc',
+    accent: '#3FA865',
+    badge: 'WHEN DRAWN',
+    summary: 'Shuffles Remains back into the main deck; redraw 1.',
+    detail: 'Triggers immediately when drawn by the Revenant. Returns the Remains card to the main deck, discards Reburial, and draws a replacement.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  revelation: {
+    id: 'revelation',
+    name: 'Revelation',
+    count: 3,
+    timing: 'Instant',
+    order: 1,
+    category: 'Misc',
+    accent: '#3FA865',
+    badge: 'EXPOSED',
+    summary: 'Announces what cards you played and on whom this round.',
+    detail: 'Forces the receiver to publicly reveal every card they played and who they targeted this round.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  vengeance: {
+    id: 'vengeance',
+    name: 'Vengeance',
+    count: 2,
+    timing: 'Keep Up',
+    order: 2,
+    category: 'Status',
+    accent: '#3FA865',
+    badge: 'TARGET REMAINS',
+    summary: 'Must try to wound the Remains holder each round.',
+    detail: 'Keep face-up. While active, you must take at least one opportunity to wound the player holding the Remains card each round if possible. Remove with Cross or Bible.',
+    storeMode: 'keep_up',
+    allowSelf: false,
+  },
+  remains: {
+    id: 'remains',
+    name: 'Remains',
+    count: 1,
+    timing: 'Keep Up',
+    order: 0,
+    category: 'Status',
+    accent: '#6DE29A',
+    badge: 'REVENANT GOAL',
+    summary: 'If you die, the Revenant WINS! Daylight wounds Revenant.',
+    detail: 'Placed immediately face-up when drawn. Only this player can wound the risen Revenant (by successfully playing Daylight).',
+    storeMode: 'keep_up',
+    allowSelf: false,
+  },
+};
+
+export const ALL_CARD_DEFS = {
+  ...CARD_DEFS,
+  ...REVENANT_CARD_DEFS,
+};
+
+// Exact 47-card Revenant deck counts
+export const REVENANT_DECK_COUNTS = {
+  blood_lust: 2,
+  claws: 2,
+  cure: 1,
+  eclipse: 2,
+  hallucination: 3,
+  haunted: 2,
+  heal: 4,
+  horror: 2,
+  poison: 2,
+  possession: 3,
+  rage: 3,
+  reburial: 1,
+  revelation: 3,
+  stake: 5,
+  vengeance: 2,
+  wound: 10,
+};
+
 export const EXPECTED_DECK_TOTAL = Object.values(CARD_DEFS).reduce(
   (sum, def) => sum + def.count,
   0
 ); // 105
 
-export function getRoleDistribution(playerCount) {
-  return ROLE_DISTRIBUTION[playerCount] || null;
+export const EXPECTED_REVENANT_DECK_TOTAL = Object.values(REVENANT_DECK_COUNTS).reduce(
+  (sum, c) => sum + c,
+  0
+); // 47
+
+export function getRoleDistribution(playerCount, revenantEnabled = false) {
+  const base = ROLE_DISTRIBUTION[playerCount];
+  if (!base) return null;
+  if (!revenantEnabled) return { ...base, revenants: 0 };
+  return {
+    vampires: base.vampires,
+    hunters: base.hunters,
+    humans: Math.max(0, base.humans - 1),
+    revenants: 1,
+  };
 }
 
 export function shuffle(arr) {
@@ -448,8 +673,8 @@ export function shuffle(arr) {
   return copy;
 }
 
-export function assignSecretRoles(playerCount) {
-  const dist = ROLE_DISTRIBUTION[playerCount];
+export function assignSecretRoles(playerCount, revenantEnabled = false) {
+  const dist = getRoleDistribution(playerCount, revenantEnabled);
   if (!dist) {
     throw new Error(`Unsupported player count: ${playerCount}. Bite requires 3–10 players.`);
   }
@@ -457,6 +682,7 @@ export function assignSecretRoles(playerCount) {
     ...Array(dist.vampires).fill('vampire'),
     ...Array(dist.hunters).fill('hunter'),
     ...Array(dist.humans).fill('human'),
+    ...Array(dist.revenants || 0).fill('revenant'),
   ];
   return shuffle(pool);
 }
@@ -476,28 +702,74 @@ export function createExactDeck() {
   return shuffle(deck);
 }
 
+export function createMainDeck(revenantEnabled = false) {
+  const deck = [];
+  for (const def of Object.values(CARD_DEFS)) {
+    const extra = revenantEnabled && def.id === 'daylight' ? 4 : 0;
+    for (let i = 0; i < def.count + extra; i++) {
+      deck.push({
+        uid: `${def.id}_${uidCounter++}`,
+        cardId: def.id,
+      });
+    }
+  }
+  return shuffle(deck);
+}
+
+export function createRevenantDeck() {
+  const deck = [];
+  for (const [cardId, count] of Object.entries(REVENANT_DECK_COUNTS)) {
+    for (let i = 0; i < count; i++) {
+      deck.push({
+        uid: `rev_${cardId}_${uidCounter++}`,
+        cardId,
+      });
+    }
+  }
+  return shuffle(deck);
+}
+
+export function makeRemainsCard() {
+  return {
+    uid: `remains_${uidCounter++}`,
+    cardId: 'remains',
+  };
+}
+
+export function isRisenRevenant(player) {
+  return (
+    player.role === 'revenant' &&
+    Boolean(player.revenantRisen) &&
+    !player.revenantFinalDead
+  );
+}
+
 export function isTurnedHunter(player) {
   return player.role === 'hunter' && (player.turnedCount || 0) > 0;
 }
 
 export function isVampireNow(player) {
   if (player.role === 'vampire') return true;
+  if (player.role === 'revenant') return false;
   return (player.turnedCount || 0) > 0;
 }
 
 /**
  * Returns the team this player currently belongs to:
+ * - 'revenant': Revenant (solo team — wins by dying once, then killing the Remains holder)
  * - 'turned_hunter': solo team (must kill ALL Humans and ALL Vampires!)
  * - 'vampires': Original Vampires (including Cured Original Vampires) and Turned Humans
  * - 'town': Humans and non-Turned Hunters
  */
 export function getTeamNow(player) {
+  if (player.role === 'revenant') return 'revenant';
   if (isTurnedHunter(player)) return 'turned_hunter';
   if (player.role === 'vampire' || (player.turnedCount || 0) > 0) return 'vampires';
   return 'town';
 }
 
 export function isMortalNow(player) {
+  if (player.role === 'revenant') return !player.revenantRisen;
   if (isTurnedHunter(player)) return false;
   if (player.role === 'human' || player.role === 'hunter') {
     return (player.turnedCount || 0) === 0;

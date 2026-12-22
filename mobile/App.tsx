@@ -84,6 +84,8 @@ export default function App() {
     revealedTurneds: Record<string, boolean>;
     holyWaterKeys: string[];
     curedKeys: string[];
+    revRisenKeys: string[];
+    remainsKeys: string[];
   } | null>(null);
 
   const gs = client.gameState;
@@ -99,6 +101,8 @@ export default function App() {
     const currentReportRound = gs.lastRoundReport?.round || 0;
     const hwReveals = gs.roundHolyWaterReveals || [];
     const curedNotices = gs.roundCuredNotices || [];
+    const revRisenNotices = gs.roundRevenantRisenNotices || [];
+    const remainsNotices = gs.roundRemainsFoundNotices || [];
     const prev = prevStatusRef.current;
 
     // Queue short card deal / pass / discard animations for living players
@@ -270,6 +274,30 @@ export default function App() {
         });
       }
 
+      // Queue global REVENANT RISEN & REMAINS DRAWN animations!
+      for (const rr of revRisenNotices) {
+        const key = `${gs.round}_${rr.playerId}`;
+        if (prev.revRisenKeys.includes(key)) continue;
+        nextEvents.push({
+          id: `rev_risen_${stamp}_${rr.playerId}`,
+          type: 'revenant_risen',
+          amount: 1,
+          actorName: rr.playerName,
+          actorCrest: rr.crest,
+        });
+      }
+      for (const rem of remainsNotices) {
+        const key = `${gs.round}_${rem.playerId}`;
+        if (prev.remainsKeys.includes(key)) continue;
+        nextEvents.push({
+          id: `remains_${stamp}_${rem.playerId}`,
+          type: 'remains_found',
+          amount: 1,
+          actorName: rem.playerName,
+          actorCrest: rem.crest,
+        });
+      }
+
       // Queue global ROLE REVEALED animations when a living player's role (or Turned card) flips face-up!
       // (Skip players slain this same round or already announced by Holy Water / Cure above.)
       for (const pl of gs.players) {
@@ -344,6 +372,8 @@ export default function App() {
       curedKeys: curedNotices.map(
         (cn) => `${gs.round}_${cn.playerId}_${cn.nullifiedTurned ? 'null' : 'cure'}`
       ),
+      revRisenKeys: revRisenNotices.map((rr) => `${gs.round}_${rr.playerId}`),
+      remainsKeys: remainsNotices.map((rem) => `${gs.round}_${rem.playerId}`),
     };
   }, [gs]);
 
@@ -392,6 +422,7 @@ export default function App() {
           onAddBot={client.addBot}
           onRemoveBot={client.removeBot}
           onSetTimer={client.setTimer}
+          onSetExpansion={client.setExpansion}
           onStartGame={client.startGame}
           onLeave={client.leaveRoom}
           onOpenRules={() => setRulesVisible(true)}
@@ -417,6 +448,7 @@ export default function App() {
           onSubmitChoice={client.submitChoice}
           onUseFeed={client.useFeed}
           onUseVervainCurse={client.useVervainCurse}
+          onRemoveStatusWithHoly={client.removeStatusWithHoly}
           onOpenRules={() => setRulesVisible(true)}
           onLeave={client.leaveRoom}
           hasOverlayActive={effectQueue.length > 0 || phaseAnimQueue.length > 0}

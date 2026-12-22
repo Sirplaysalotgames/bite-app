@@ -35,9 +35,25 @@ const CARD_IMG_TURNED: ImageSourcePropType = require('../assets/cards/turned.jpg
 const CARD_IMG_VERVAIN: ImageSourcePropType = require('../assets/cards/vervain.jpg');
 const CARD_IMG_WOUND: ImageSourcePropType = require('../assets/cards/wound.jpg');
 
+// Revenant Expansion artwork
+const CARD_IMG_BLOOD_LUST: ImageSourcePropType = require('../assets/cards/blood_lust.jpg');
+const CARD_IMG_CLAWS: ImageSourcePropType = require('../assets/cards/claws.jpg');
+const CARD_IMG_ECLIPSE: ImageSourcePropType = require('../assets/cards/eclipse.jpg');
+const CARD_IMG_HALLUCINATION: ImageSourcePropType = require('../assets/cards/hallucination.jpg');
+const CARD_IMG_HAUNTED: ImageSourcePropType = require('../assets/cards/haunted.jpg');
+const CARD_IMG_HORROR: ImageSourcePropType = require('../assets/cards/horror.jpg');
+const CARD_IMG_POISON: ImageSourcePropType = require('../assets/cards/poison.jpg');
+const CARD_IMG_POSSESSION: ImageSourcePropType = require('../assets/cards/possession.jpg');
+const CARD_IMG_RAGE: ImageSourcePropType = require('../assets/cards/rage.jpg');
+const CARD_IMG_REBURIAL: ImageSourcePropType = require('../assets/cards/reburial.jpg');
+const CARD_IMG_REVELATION: ImageSourcePropType = require('../assets/cards/revelation.jpg');
+const CARD_IMG_VENGEANCE: ImageSourcePropType = require('../assets/cards/vengeance.jpg');
+const CARD_IMG_REMAINS: ImageSourcePropType = require('../assets/cards/remains.jpg');
+
 const ROLE_IMG_HUMAN: ImageSourcePropType = require('../assets/cards/role_human.jpg');
 const ROLE_IMG_HUNTER: ImageSourcePropType = require('../assets/cards/role_hunter.jpg');
 const ROLE_IMG_VAMPIRE: ImageSourcePropType = require('../assets/cards/role_vampire.jpg');
+const ROLE_IMG_REVENANT: ImageSourcePropType = require('../assets/cards/role_revenant.jpg');
 
 export interface CardDef {
   id: BiteCardId;
@@ -463,9 +479,231 @@ export const CARD_DEFS: Record<BiteCardId, CardDef> = {
     allowSelf: false,
     fullCardImage: CARD_IMG_WOUND,
   },
+  // ---- REVENANT EXPANSION CARDS ----
+  blood_lust: {
+    id: 'blood_lust',
+    name: 'Blood Lust',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Misc',
+    accent: '#3FA865',
+    badge: 'GIVE 1 WND',
+    glyph: '🩸',
+    summary: 'Give 1 of your own Wound tokens to another player.',
+    detail: 'If you receive this card, you MUST choose another living player to give 1 of your Wound tokens to.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_BLOOD_LUST,
+  },
+  claws: {
+    id: 'claws',
+    name: 'Claws',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#3FA865',
+    badge: '+2 WOUNDS',
+    glyph: '🐾',
+    summary: 'Target takes 2 Wound tokens.',
+    detail: 'If you receive this card, take 2 Wound tokens.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_CLAWS,
+  },
+  eclipse: {
+    id: 'eclipse',
+    name: 'Eclipse',
+    count: 2,
+    timing: 'Keep Down',
+    orderLabel: 'Reaction',
+    category: 'Misc',
+    accent: '#3FA865',
+    badge: 'BLOCK DAY',
+    glyph: '🌑',
+    summary: 'Discard to prevent Daylight from taking effect.',
+    detail: 'Keep face-down. Discard when Daylight is played to prevent all Daylight effects (and prevent wounding the Revenant).',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_ECLIPSE,
+  },
+  hallucination: {
+    id: 'hallucination',
+    name: 'Hallucination',
+    count: 3,
+    timing: 'Keep Down',
+    orderLabel: 'After Select',
+    category: 'Misc',
+    accent: '#3FA865',
+    badge: 'SWAP HANDS',
+    glyph: '🌀',
+    summary: 'Swap any 2 living players’ chosen hands.',
+    detail: 'Discard from in front of you after Selection Phase and choose 2 living players to trade hands this round.',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_HALLUCINATION,
+  },
+  haunted: {
+    id: 'haunted',
+    name: 'Haunted',
+    count: 2,
+    timing: 'Keep Up',
+    orderLabel: '1st',
+    category: 'Status',
+    accent: '#3FA865',
+    badge: 'NO DEFENSE',
+    glyph: '👻',
+    summary: 'Cannot use defense cards until Cross or Bible.',
+    detail: 'Keep face-up. Blocks all defense cards. Remove by discarding a Cross or Bible from in front of you.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_HAUNTED,
+  },
+  horror: {
+    id: 'horror',
+    name: 'Horror',
+    count: 2,
+    timing: 'Keep Down',
+    orderLabel: 'After Select',
+    category: 'Misc',
+    accent: '#3FA865',
+    badge: 'DUMP HAND',
+    glyph: '😱',
+    summary: 'Force any player to discard their entire hand.',
+    detail: 'Discard from in front of you after Selection Phase to make any living player discard all chosen cards this round.',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_HORROR,
+  },
+  poison: {
+    id: 'poison',
+    name: 'Poison',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '1st',
+    category: 'Status',
+    accent: '#3FA865',
+    badge: 'NO HEALING',
+    glyph: '🧪',
+    summary: 'Healing has no effect on you this round.',
+    detail: 'Heal and Peace have no effect on the receiver in the current round.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_POISON,
+  },
+  possession: {
+    id: 'possession',
+    name: 'Possession',
+    count: 3,
+    timing: 'Keep Up',
+    orderLabel: '1st',
+    category: 'Status',
+    accent: '#3FA865',
+    badge: 'CONTROL NEXT',
+    glyph: '🕳️',
+    summary: 'Sender plays your cards for you next round.',
+    detail: 'Keep face-up. The player who gave it to you assigns your targets next round, then it is discarded.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_POSSESSION,
+  },
+  rage: {
+    id: 'rage',
+    name: 'Rage',
+    count: 3,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#3FA865',
+    badge: 'WOUND 2',
+    glyph: '😡',
+    summary: 'Choose 2 players to Wound (1 each).',
+    detail: 'Resolves with Revolvers. Receiver must pick 2 living players to Wound (may include yourself once).',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_RAGE,
+  },
+  reburial: {
+    id: 'reburial',
+    name: 'Reburial',
+    count: 1,
+    timing: 'Keep Up',
+    orderLabel: 'When Drawn',
+    category: 'Misc',
+    accent: '#3FA865',
+    badge: 'WHEN DRAWN',
+    glyph: '⚰️',
+    summary: 'Shuffles Remains back into main deck; redraw 1.',
+    detail: 'When drawn by the Revenant, immediately shuffles the Remains back into the main deck, discards Reburial, and draws a replacement.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_REBURIAL,
+  },
+  revelation: {
+    id: 'revelation',
+    name: 'Revelation',
+    count: 3,
+    timing: 'Instant',
+    orderLabel: '1st',
+    category: 'Misc',
+    accent: '#3FA865',
+    badge: 'EXPOSED',
+    glyph: '👁️',
+    summary: 'Reveals every card you played and its target.',
+    detail: 'Forces the receiver to publicly announce all cards they played and who they targeted this round.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_REVELATION,
+  },
+  vengeance: {
+    id: 'vengeance',
+    name: 'Vengeance',
+    count: 2,
+    timing: 'Keep Up',
+    orderLabel: '2nd',
+    category: 'Status',
+    accent: '#3FA865',
+    badge: 'TARGET REMAINS',
+    glyph: '🔪',
+    summary: 'Must wound the Remains holder if possible.',
+    detail: 'Keep face-up. You must try to wound the player holding the Remains card each round if possible. Remove with Cross or Bible.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_VENGEANCE,
+  },
+  remains: {
+    id: 'remains',
+    name: 'Remains',
+    count: 1,
+    timing: 'Keep Up',
+    orderLabel: 'When Drawn',
+    category: 'Status',
+    accent: '#6DE29A',
+    badge: 'REVENANT GOAL',
+    glyph: '⚱️',
+    summary: 'If you die, Revenant wins. Daylight wounds Revenant.',
+    detail: 'Immediately placed face-up when drawn from the main deck. Only this player can wound the risen Revenant (by successfully playing Daylight).',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_REMAINS,
+  },
 };
 
-export const ALL_CARD_IDS: BiteCardId[] = Object.keys(CARD_DEFS) as BiteCardId[];
+export const ALL_CARD_IDS: BiteCardId[] = [
+  'bait', 'bible', 'bite', 'cross', 'crossbow', 'cure', 'curse',
+  'daylight', 'dodge', 'feed', 'garlic', 'hallowed_ground', 'heal',
+  'holy_water', 'mind_control', 'mist_form', 'mob', 'padding', 'peace',
+  'revolver', 'stake', 'suspicion', 'terror', 'torch', 'turned',
+  'vervain', 'wound',
+];
+
+export const REVENANT_CARD_IDS: BiteCardId[] = [
+  'blood_lust',
+  'claws',
+  'cure',
+  'eclipse',
+  'hallucination',
+  'haunted',
+  'heal',
+  'horror',
+  'poison',
+  'possession',
+  'rage',
+  'reburial',
+  'revelation',
+  'stake',
+  'vengeance',
+  'wound',
+  'remains',
+];
 
 export interface RoleDef {
   id: Role;
@@ -508,6 +746,16 @@ export const ROLE_DEFS: Record<Role, RoleDef> = {
     tagline: 'Parlor Bystander',
     goal: 'Help Hunters kill Original Vampires and kill or cure Turned Vampires.',
     image: ROLE_IMG_HUMAN,
+  },
+  revenant: {
+    id: 'revenant',
+    name: 'Revenant',
+    emoji: '🪦',
+    accent: '#3FA865',
+    bg: 'rgba(26, 68, 42, 0.42)',
+    tagline: 'Restless Dead (Expansion)',
+    goal: 'Die once (3 wounds) to rise with your own deck, then kill the player holding your Remains.',
+    image: ROLE_IMG_REVENANT,
   },
 };
 

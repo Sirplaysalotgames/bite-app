@@ -1,15 +1,19 @@
 import crypto from 'node:crypto';
 import {
-  CARD_DEFS,
+  ALL_CARD_DEFS,
   HAND_SIZE,
   MAX_PLAYERS,
   MIN_PLAYERS,
   assignSecretRoles,
   createExactDeck,
+  createMainDeck,
+  createRevenantDeck,
   getRoleDistribution,
   getTeamNow,
+  isRisenRevenant,
   isTurnedHunter,
   isVampireNow,
+  makeRemainsCard,
   shuffle,
 } from './cards.js';
 import {
@@ -21,6 +25,7 @@ import {
 } from './bots.js';
 import {
   applyFeedTransfer,
+  applyRevenantDaylightWound,
   applyStakeDamage,
   applyWoundDamage,
   checkWinCondition,
@@ -72,8 +77,13 @@ export class GameManager {
       crest,
       isBot,
       connected: true,
-      role: null, // 'human' | 'hunter' | 'vampire'
+      role: null, // 'human' | 'hunter' | 'vampire' | 'revenant'
       roleRevealed: false,
+      revenantRisen: false,
+      revenantFinalDead: false,
+      poisonedThisRound: false,
+      possessedBy: null,
+      possessionPendingFrom: null,
       turnedCount: 0,
       turnedRevealed: false,
       curedOriginal: false,
@@ -113,6 +123,10 @@ export class GameManager {
       turnDeadline: null,
       deck: [],
       discard: [],
+      revenantEnabled: false,
+      revenantDeck: [],
+      revenantDiscard: [],
+      pendingDaylightPlayerId: null,
       daylightActive: false,
       daylightDecidedIds: [],
       preResolveDoneIds: [],
@@ -124,6 +138,9 @@ export class GameManager {
       roundPeaceCount: 0,
       roundHolyWaterReveals: [],
       roundCuredNotices: [],
+      roundRevenantRisenNotices: [],
+      roundRemainsFoundNotices: [],
+      revenantWon: false,
       pendingAttacks: null,
       pendingPrompts: [],
       pendingWeaponPrompts: [],
@@ -154,10 +171,93 @@ export class GameManager {
         room.deck = shuffle(room.discard);
         room.discard = [];
       } else {
-        room.deck = createExactDeck();
+        room.deck = createMainDeck(room.revenantEnabled);
       }
     }
     return room.deck.pop();
+  }
+
+  drawOneRevenant(room) {
+    if (room.revenantDeck.length === 0) {
+      if (room.revenantDiscard.length > 0) {
+        room.revenantDeck = shuffle(room.revenantDiscard);
+        room.revenantDiscard = [];
+      } else {
+        room.revenantDeck = createRevenantDeck();
+      }
+    }
+    return room.revenantDeck.pop();
+  }
+
+  returnRemainsToMainDeck(room) {
+    let found = null;
+    for (const pl of room.players) {
+      const idx = pl.keepUp.findIndex((c) => c.cardId === 'remains');
+      if (idx >= 0) {
+        const [removed] = pl.keepUp.splice(idx, 1);
+        found = removed;
+      }
+    }
+    const alreadyInDeck = room.deck.some((c) => c.cardId === 'remains');
+    const alreadyInDiscard = room.discard.findIndex((c) => c.cardId === 'remains');
+    if (alreadyInDiscard >= 0) {
+      const [removed] = room.discard.splice(alreadyInDiscard, 1);
+      found = removed;
+    }
+    if (!alreadyInDeck) {
+      room.deck = shuffle([...room.deck, found || makeRemainsCard()]);
+    }
+  }
+
+  drawForPlayer(room, player) {
+    // Risen Revenant draws from the Revenant Deck (handles immediate Reburial!)
+    if (isRisenRevenant(player)) {
+      for (let guard = 0; guard < 12; guard++) {
+        const card = this.drawOneRevenant(room);
+        if (card.cardId === 'reburial') {
+          room.revenantDiscard.push(card);
+          this.returnRemainsToMainDeck(room);
+          room.roundEvents.push(
+            `⚰️ Reburial! ${player.name} shuffled the Remains back into the main deck!`
+          );
+          continue;
+        }
+        return card;
+      }
+      return this.drawOneRevenant(room);
+    }
+
+    // Normal living players draw from the main deck (handles immediate face-up Remains!)
+    for (let guard = 0; guard < 12; guard++) {
+      const card = this.drawOne(room);
+      if (card.cardId === 'remains') {
+        player.keepUp.push(card);
+        room.roundRemainsFoundNotices.push({
+          playerId: player.id,
+          playerName: player.name,
+          crest: player.crest,
+        });
+        room.roundEvents.push(
+          `⚱️ ${player.name} drew the REMAINS card and placed it face-up! If ${player.name} dies, the Revenant WINS!`
+        );
+        continue;
+      }
+      return card;
+    }
+    return this.drawOne(room);
+  }
+
+  discardCardForPlayer(room, player, card) {
+    if (!card) return;
+    const isRevCard =
+      player?.role === 'revenant' &&
+      player?.revenantRisen &&
+      ['blood_lust', 'claws', 'eclipse', 'hallucination', 'haunted', 'horror', 'poison', 'possession', 'rage', 'reburial', 'revelation', 'vengeance'].includes(card.cardId);
+    if (isRevCard || String(card.uid || '').startsWith('rev_')) {
+      room.revenantDiscard.push({ uid: card.uid, cardId: card.cardId });
+    } else {
+      this.discardCard(room, card);
+    }
   }
 
   discardCard(room, card) {
@@ -301,6 +401,17 @@ export class GameManager {
     return { ok: true };
   }
 
+  setExpansion(code, requesterId, { revenantEnabled }) {
+    const room = this.rooms.get(code);
+    if (!room) return { error: 'Room not found.' };
+    if (room.hostId !== requesterId) return { error: 'Only the host can change expansions.' };
+    if (room.phase !== 'lobby') return { error: 'Change expansions before starting the game.' };
+    room.revenantEnabled = Boolean(revenantEnabled);
+    room.updatedAt = Date.now();
+    this.emit(room);
+    return { ok: true };
+  }
+
   /**
    * Automated Setup per Official Rulebook:
    * - Randomly assigns roles (exact 3–10P table)
@@ -319,10 +430,14 @@ export class GameManager {
     }
 
     this.clearRoomTimers(room);
-    const roles = assignSecretRoles(room.players.length);
+    const roles = assignSecretRoles(room.players.length, room.revenantEnabled);
 
-    room.deck = createExactDeck();
+    room.deck = createMainDeck(room.revenantEnabled);
     room.discard = [];
+    room.revenantDeck = room.revenantEnabled ? createRevenantDeck() : [];
+    room.revenantDiscard = [];
+    room.pendingDaylightPlayerId = null;
+    room.revenantWon = false;
     room.round = 1;
     room.lastRoundReport = null;
     room.finalResults = null;
@@ -330,6 +445,11 @@ export class GameManager {
     room.players.forEach((p, idx) => {
       p.role = roles[idx];
       p.roleRevealed = false;
+      p.revenantRisen = false;
+      p.revenantFinalDead = false;
+      p.poisonedThisRound = false;
+      p.possessedBy = null;
+      p.possessionPendingFrom = null;
       p.turnedCount = 0;
       p.turnedRevealed = false;
       p.curedOriginal = false;
@@ -378,6 +498,9 @@ export class GameManager {
     room.roundPeaceCount = 0;
     room.roundHolyWaterReveals = [];
     room.roundCuredNotices = [];
+    room.roundRevenantRisenNotices = [];
+    room.roundRemainsFoundNotices = [];
+    room.pendingDaylightPlayerId = null;
     room.pendingPrompts = [];
     room.pendingWeaponPrompts = [];
     room.pendingAttacks = null;
@@ -385,6 +508,33 @@ export class GameManager {
 
     for (const p of room.players) {
       p.underTerror = false;
+      p.poisonedThisRound = false;
+      // Clear previous round's active Possession, then promote any pending Possession from last round!
+      if (p.possessedBy) {
+        p.possessedBy = null;
+        p.keepUp = p.keepUp.filter((c) => {
+          if (c.cardId === 'possession') {
+            this.discardCardForPlayer(room, null, c);
+            return false;
+          }
+          return true;
+        });
+      }
+      if (p.possessionPendingFrom) {
+        const controller = room.players.find((x) => x.id === p.possessionPendingFrom && x.alive);
+        if (controller && p.alive) {
+          p.possessedBy = controller.id;
+        } else {
+          p.keepUp = p.keepUp.filter((c) => {
+            if (c.cardId === 'possession') {
+              this.discardCardForPlayer(room, null, c);
+              return false;
+            }
+            return true;
+          });
+        }
+        p.possessionPendingFrom = null;
+      }
       p.hand = [];
       p.chosenCards = [];
       p.pendingDraftUid = null;
@@ -427,12 +577,86 @@ export class GameManager {
     const removed = removeKeepDownByType(p, 'daylight');
     if (!removed) return { error: 'You do not hold a Daylight card.' };
     this.discardCard(room, removed);
-    room.daylightActive = true;
-    room.roundEvents.push(
-      `☀️ ${p.name} played Daylight — Bite, Turned & Mist Form are blocked this round!`
+    room.pendingDaylightPlayerId = playerId;
+
+    // Check if any living player holds an Eclipse card face-down to block Daylight!
+    const eclipseHolders = room.players.filter(
+      (pl) => pl.alive && pl.keepDown.some((c) => c.cardId === 'eclipse')
     );
-    this.beginSelectionPick1(room);
+    if (eclipseHolders.length > 0) {
+      room.pendingPrompts = eclipseHolders.map((eh) => ({
+        id: crypto.randomUUID(),
+        type: 'choose_eclipse',
+        playerId: eh.id,
+        title: 'Eclipse — Block Daylight?',
+        subtitle: `${p.name} played Daylight! Discard Eclipse to completely prevent it?`,
+        options: eh.keepDown
+          .filter((c) => c.cardId === 'eclipse')
+          .map((c) => ({ uid: c.uid, cardId: 'eclipse' })),
+      }));
+      room.updatedAt = Date.now();
+      this.emit(room);
+      this.scheduleBotPromptAnswers(room);
+      return { ok: true };
+    }
+
+    this.resolveSuccessfulDaylight(room, playerId);
     return { ok: true };
+  }
+
+  resolveSuccessfulDaylight(room, daylightPlayerId) {
+    const p = room.players.find((pl) => pl.id === daylightPlayerId);
+    room.daylightActive = true;
+    room.pendingDaylightPlayerId = null;
+    room.roundEvents.push(
+      `☀️ ${p?.name || 'A player'} played Daylight — Bite, Turned & Mist Form are blocked this round!`
+    );
+
+    // If the Daylight player holds the Remains face-up, deal 1 Wound to the risen Revenant!
+    const holdsRemains = Boolean(p && p.keepUp.some((c) => c.cardId === 'remains'));
+    if (holdsRemains) {
+      const rev = room.players.find((pl) => isRisenRevenant(pl) && pl.alive);
+      if (rev) {
+        const finalDeath = applyRevenantDaylightWound(rev);
+        if (finalDeath) {
+          rev.alive = false;
+          rev.revenantFinalDead = true;
+          room.roundEvents.push(
+            `☀️ ${p.name}'s Daylight struck ${rev.name} (5 wounds) — THE REVENANT IS LAID TO REST FOR GOOD!`
+          );
+          const outcome = checkWinCondition(room.players, { revenantWon: Boolean(room.revenantWon) });
+          if (outcome) {
+            room.finalResults = {
+              ...outcome,
+              roundsPlayed: room.round,
+              players: room.players.map((pl) => ({
+                id: pl.id,
+                name: pl.name,
+                crest: pl.crest,
+                role: pl.role,
+                turnedCount: pl.turnedCount,
+                isTurnedHunter: isTurnedHunter(pl),
+                curedOriginal: pl.curedOriginal,
+                wounds: pl.wounds,
+                biteTokens: pl.biteTokens,
+                alive: pl.alive,
+                isBot: pl.isBot,
+              })),
+            };
+            room.phase = 'game_over';
+            room.updatedAt = Date.now();
+            this.emit(room);
+            return;
+          }
+        } else {
+          room.roundEvents.push(
+            `☀️ ${p.name}'s Daylight burned the Revenant (${rev.name}: ${rev.wounds}/5 wounds)!`
+          );
+        }
+      }
+    }
+
+    this.beginSelectionPick1(room);
   }
 
   skipDaylight(code, playerId) {
@@ -462,7 +686,11 @@ export class GameManager {
       p.pendingDraftUid = null;
       p.chosenCards = [];
       if (p.alive) {
-        p.hand = [this.drawOne(room), this.drawOne(room), this.drawOne(room)];
+        p.hand = [
+          this.drawForPlayer(room, p),
+          this.drawForPlayer(room, p),
+          this.drawForPlayer(room, p),
+        ];
       } else {
         p.hand = [];
       }
@@ -524,9 +752,10 @@ export class GameManager {
   resolveDraftPick1AndPassLeft(room) {
     this.clearTurnTimeout(room);
     const living = room.players.filter((p) => p.alive);
+    const mainLiving = living.filter((p) => !isRisenRevenant(p));
     const remainingHands = [];
 
-    for (const p of living) {
+    for (const p of mainLiving) {
       const idx = p.hand.findIndex((c) => c.uid === p.pendingDraftUid);
       const safeIdx = idx >= 0 ? idx : 0;
       const [kept] = p.hand.splice(safeIdx, 1);
@@ -535,11 +764,20 @@ export class GameManager {
       remainingHands.push(p.hand);
     }
 
-    // Pass the other 2 cards to the player on their LEFT (next living player)
-    const n = living.length;
+    // Pass the other 2 main-deck cards to the next living non-Revenant player LEFT
+    const n = mainLiving.length;
     for (let i = 0; i < n; i++) {
       const targetIdx = (i + 1) % n;
-      living[targetIdx].hand = remainingHands[i];
+      mainLiving[targetIdx].hand = remainingHands[i];
+    }
+
+    // Risen Revenant keeps 1 from their own Revenant Deck hand without passing into main ring!
+    for (const rev of living.filter((p) => isRisenRevenant(p))) {
+      const idx = rev.hand.findIndex((c) => c.uid === rev.pendingDraftUid);
+      const safeIdx = idx >= 0 ? idx : 0;
+      const [kept] = rev.hand.splice(safeIdx, 1);
+      if (kept) rev.chosenCards.push(kept);
+      rev.pendingDraftUid = null;
     }
 
     room.phase = 'select_pick2';
@@ -560,17 +798,13 @@ export class GameManager {
       if (kept) p.chosenCards.push(kept);
       // Discard the last remaining card face-down!
       while (p.hand.length > 0) {
-        this.discardCard(room, p.hand.pop());
+        this.discardCardForPlayer(room, p, p.hand.pop());
       }
       p.pendingDraftUid = null;
     }
 
-    // Pre-resolve window (after Selection Phase, before Play Phase): Bait, Mob, Vervain
-    const preHolders = living.filter((p) =>
-      p.keepDown.some(
-        (c) => c.cardId === 'bait' || c.cardId === 'mob' || c.cardId === 'vervain'
-      )
-    );
+    // Pre-resolve window: Bait, Mob, Vervain, Hallucination, Horror
+    const preHolders = living.filter((p) => this.hasPreResolveCard(p));
     if (preHolders.length > 0) {
       room.phase = 'pre_resolve';
       room.preResolveDoneIds = [];
@@ -629,18 +863,43 @@ export class GameManager {
       room.roundEvents.push(
         `🌿 ${p.name} played Vervain — all Bites blocked & ${cleared} Mind Control(s) discarded!`
       );
+    } else if (action === 'hallucination') {
+      const card = removeKeepDownByType(p, 'hallucination');
+      if (!card) return { error: 'You do not hold Hallucination.' };
+      this.discardCardForPlayer(room, p, card);
+      room.pendingPrompts.push({
+        id: crypto.randomUUID(),
+        type: 'choose_hallucination_targets',
+        playerId: p.id,
+        title: 'Hallucination!',
+        subtitle: 'Choose 2 living players to swap their chosen hands this round.',
+      });
+      room.roundEvents.push(`🌀 ${p.name} triggered Hallucination!`);
+      room.updatedAt = Date.now();
+      this.emit(room);
+      return { ok: true };
+    } else if (action === 'horror') {
+      const card = removeKeepDownByType(p, 'horror');
+      if (!card) return { error: 'You do not hold Horror.' };
+      this.discardCardForPlayer(room, p, card);
+      room.pendingPrompts.push({
+        id: crypto.randomUUID(),
+        type: 'choose_horror_target',
+        playerId: p.id,
+        title: 'Horror!',
+        subtitle: 'Choose any living player to discard their entire chosen hand this round.',
+      });
+      room.roundEvents.push(`😱 ${p.name} triggered Horror!`);
+      room.updatedAt = Date.now();
+      this.emit(room);
+      return { ok: true };
     } else if (action === 'vervain_curse') {
       return this.useVervainRemoveCurse(code, playerId);
     } else {
       return { error: 'Unknown Keep-Down action.' };
     }
 
-    if (
-      !p.keepDown.some(
-        (c) => c.cardId === 'bait' || c.cardId === 'mob' || c.cardId === 'vervain'
-      ) &&
-      !room.preResolveDoneIds.includes(playerId)
-    ) {
+    if (!this.hasPreResolveCard(p) && !room.preResolveDoneIds.includes(playerId)) {
       room.preResolveDoneIds.push(playerId);
     }
 
@@ -650,12 +909,22 @@ export class GameManager {
 
   hasPreResolveCard(player) {
     return player.keepDown.some(
-      (c) => c.cardId === 'bait' || c.cardId === 'mob' || c.cardId === 'vervain'
+      (c) =>
+        c.cardId === 'bait' ||
+        c.cardId === 'mob' ||
+        c.cardId === 'vervain' ||
+        c.cardId === 'hallucination' ||
+        c.cardId === 'horror'
     );
   }
 
   advancePreResolveIfReady(room) {
     if (room.phase !== 'pre_resolve') return;
+    if (room.pendingPrompts.length > 0) {
+      room.updatedAt = Date.now();
+      this.emit(room);
+      return;
+    }
     const holders = room.players.filter((p) => p.alive && this.hasPreResolveCard(p));
     if (holders.every((p) => room.preResolveDoneIds.includes(p.id))) {
       if (room.mobTriggered && room.players.some((p) => p.alive && p.chosenCards.length > 1)) {
@@ -709,20 +978,28 @@ export class GameManager {
    */
   beginPlayPhase(room) {
     for (const p of room.players) {
-      p.pendingPlayAssignments = null;
+      p.pendingPlayAssignments = p.chosenCards.length === 0 ? [] : null;
     }
     room.phase = 'play_phase';
     room.updatedAt = Date.now();
+    if (room.players.filter((pl) => pl.alive).every((pl) => Boolean(pl.pendingPlayAssignments))) {
+      this.finishPlayPhase(room);
+      return;
+    }
     this.armTurnTimer(room);
     this.scheduleBotPlayAssignments(room);
     this.emit(room);
   }
 
-  submitPlayCards(code, playerId, assignments) {
+  submitPlayCards(code, playerId, assignments, targetPlayerId = null) {
     const room = this.rooms.get(code);
     if (!room || room.phase !== 'play_phase') return { error: 'Not in Play Phase.' };
-    const p = room.players.find((pl) => pl.id === playerId && pl.alive);
+    const actingId = targetPlayerId || playerId;
+    const p = room.players.find((pl) => pl.id === actingId && pl.alive);
     if (!p) return { error: 'Only living players can play cards.' };
+    if (targetPlayerId && targetPlayerId !== playerId && p.possessedBy !== playerId) {
+      return { error: 'You are not controlling this player.' };
+    }
     if (!Array.isArray(assignments) || assignments.length !== p.chosenCards.length) {
       return { error: `Assign a target for all ${p.chosenCards.length} chosen card(s).` };
     }
@@ -851,6 +1128,31 @@ export class GameManager {
     return { ok: true };
   }
 
+  useRemoveRevenantStatus(code, playerId, statusCardId) {
+    const room = this.rooms.get(code);
+    if (!room || room.phase === 'lobby' || room.phase === 'game_over') {
+      return { error: 'Cannot do that right now.' };
+    }
+    if (statusCardId !== 'haunted' && statusCardId !== 'vengeance') {
+      return { error: 'Only Haunted or Vengeance can be removed with Cross/Bible.' };
+    }
+    const p = room.players.find((pl) => pl.id === playerId && pl.alive);
+    if (!p) return { error: 'Player not found.' };
+    const statusIdx = p.keepUp.findIndex((c) => c.cardId === statusCardId);
+    if (statusIdx < 0) return { error: `You do not have ${statusCardId}.` };
+    const holy = removeKeepDownByType(p, 'cross') || removeKeepDownByType(p, 'bible');
+    if (!holy) return { error: 'You need a face-down Cross or Bible.' };
+    const [removedStatus] = p.keepUp.splice(statusIdx, 1);
+    this.discardCard(room, holy);
+    this.discardCardForPlayer(room, null, removedStatus);
+    room.roundEvents.push(
+      `✝️ ${p.name} discarded ${describeCardShort(holy.cardId)} to remove ${describeCardShort(statusCardId)}!`
+    );
+    room.updatedAt = Date.now();
+    this.emit(room);
+    return { ok: true };
+  }
+
   beginResolutionPipeline(room) {
     const byId = new Map(room.players.map((p) => [p.id, p]));
     const living = room.players.filter((p) => p.alive);
@@ -887,7 +1189,7 @@ export class GameManager {
       if (!target || !target.alive) continue;
       const bucket = room.pendingAttacks.get(target.id);
       const cardObj = { uid: pass.cardUid, cardId: pass.cardId };
-      const cardDef = CARD_DEFS[pass.cardId];
+      const cardDef = ALL_CARD_DEFS[pass.cardId];
 
       // Record cards privately received by each player this round (redirect Vampire Bites if Bait fired)
       if (pass.cardId === 'bite' && room.baitTargetId && sender && isVampireNow(sender) && !room.daylightActive && !room.vervainBlockedBites) {
@@ -919,6 +1221,75 @@ export class GameManager {
         case 'padding':
         case 'vervain':
           target.keepDown.push(cardObj);
+          break;
+        // ---- REVENANT EXPANSION KEEP DOWN ----
+        case 'eclipse':
+        case 'hallucination':
+        case 'horror':
+          target.keepDown.push(cardObj);
+          break;
+        // ---- REVENANT EXPANSION INSTANTS / STATUS ----
+        case 'claws':
+          this.discardCardForPlayer(room, sender, cardObj);
+          bucket.wounds += 2;
+          break;
+        case 'poison':
+          this.discardCardForPlayer(room, sender, cardObj);
+          target.poisonedThisRound = true;
+          room.roundEvents.push(`🧪 ${target.name} was Poisoned — Healing has no effect this round!`);
+          break;
+        case 'haunted':
+          target.keepUp.push(cardObj);
+          room.roundEvents.push(`👻 ${target.name} is Haunted — cannot use defense cards until Cross or Bible!`);
+          break;
+        case 'vengeance':
+          target.keepUp.push(cardObj);
+          room.roundEvents.push(`🔪 ${target.name} is marked by Vengeance — must target the Remains holder if possible!`);
+          break;
+        case 'possession':
+          target.keepUp.push(cardObj);
+          if (sender && sender.alive && sender.id !== target.id) {
+            target.possessionPendingFrom = sender.id;
+            room.roundEvents.push(`🕳️ ${target.name} is Possessed — ${sender.name} plays their cards next round!`);
+          }
+          break;
+        case 'revelation': {
+          this.discardCardForPlayer(room, sender, cardObj);
+          const sent = room.roundPasses
+            .filter((rp) => rp.senderId === target.id)
+            .map((rp) => {
+              const tName = byId.get(rp.targetId)?.name || 'Unknown';
+              return `${describeCardShort(rp.cardId)} → ${tName}`;
+            });
+          room.roundEvents.push(
+            `👁️ Revelation on ${target.name}! Played: ${sent.length ? sent.join(', ') : 'nothing'}.`
+          );
+          break;
+        }
+        case 'blood_lust':
+          this.discardCardForPlayer(room, sender, cardObj);
+          if (target.wounds > 0 && living.length > 1) {
+            room.pendingWeaponPrompts.push({
+              id: crypto.randomUUID(),
+              type: 'choose_blood_lust_target',
+              playerId: target.id,
+              title: 'Blood Lust!',
+              subtitle: 'You MUST choose another living player to give 1 of your Wound tokens to.',
+            });
+          }
+          break;
+        case 'rage':
+          this.discardCardForPlayer(room, sender, cardObj);
+          if (living.length > 0) {
+            room.pendingWeaponPrompts.push({
+              id: crypto.randomUUID(),
+              type: 'choose_rage_targets',
+              playerId: target.id,
+              title: 'Rage!',
+              subtitle: 'Choose 2 living players to Wound (1 each; may include yourself once).',
+              allowSelf: true,
+            });
+          }
           break;
         case 'mist_form':
           if (room.daylightActive) {
@@ -1172,7 +1543,13 @@ export class GameManager {
 
   submitPromptChoice(code, playerId, promptId, choice) {
     const room = this.rooms.get(code);
-    if (!room || (room.phase !== 'resolving_choices' && room.phase !== 'mob_discard')) {
+    if (
+      !room ||
+      (room.phase !== 'resolving_choices' &&
+        room.phase !== 'mob_discard' &&
+        room.phase !== 'daylight_window' &&
+        room.phase !== 'pre_resolve')
+    ) {
       return { error: 'No pending choice.' };
     }
     const idx = room.pendingPrompts.findIndex(
@@ -1182,6 +1559,56 @@ export class GameManager {
     const [prompt] = room.pendingPrompts.splice(idx, 1);
     const player = room.players.find((p) => p.id === playerId);
     if (!player) return { ok: false };
+
+    if (prompt.type === 'choose_eclipse') {
+      const pendingDayId = room.pendingDaylightPlayerId;
+      if (!choice?.skip && choice?.cardUid) {
+        const removed = removeKeepDownByUid(player, choice.cardUid);
+        if (removed) {
+          this.discardCardForPlayer(room, player, removed);
+          room.pendingPrompts = [];
+          room.pendingDaylightPlayerId = null;
+          room.roundEvents.push(`🌑 ${player.name} discarded Eclipse — Daylight was completely prevented!`);
+          this.beginSelectionPick1(room);
+          return { ok: true };
+        }
+      }
+      if (room.pendingPrompts.length === 0) {
+        this.resolveSuccessfulDaylight(room, pendingDayId);
+      } else {
+        room.updatedAt = Date.now();
+        this.emit(room);
+      }
+      return { ok: true };
+    }
+
+    if (prompt.type === 'choose_hallucination_targets') {
+      const ids = Array.isArray(choice?.targetIds) ? choice.targetIds : [];
+      if (ids.length === 2 && ids[0] !== ids[1]) {
+        const p1 = room.players.find((x) => x.id === ids[0] && x.alive);
+        const p2 = room.players.find((x) => x.id === ids[1] && x.alive);
+        if (p1 && p2) {
+          const tmp = p1.chosenCards;
+          p1.chosenCards = p2.chosenCards;
+          p2.chosenCards = tmp;
+          room.roundEvents.push(`🌀 Hallucination swapped ${p1.name}'s and ${p2.name}'s chosen hands!`);
+        }
+      }
+      this.advancePreResolveIfReady(room);
+      return { ok: true };
+    }
+
+    if (prompt.type === 'choose_horror_target') {
+      const target = room.players.find((x) => x.id === choice?.targetId && x.alive);
+      if (target) {
+        while (target.chosenCards.length > 0) {
+          this.discardCardForPlayer(room, target, target.chosenCards.pop());
+        }
+        room.roundEvents.push(`😱 Horror forced ${target.name} to discard their entire chosen hand!`);
+      }
+      this.advancePreResolveIfReady(room);
+      return { ok: true };
+    }
 
     if (prompt.type === 'choose_mob_discard') {
       const cardIdx = player.chosenCards.findIndex((c) => c.uid === choice?.cardUid);
@@ -1214,6 +1641,29 @@ export class GameManager {
         const b = room.pendingAttacks.get(target.id);
         if (b) b.stakes += 1;
         room.roundEvents.push(`🏹 ${player.name} fired Crossbow at ${target.name} (Stake).`);
+      }
+    } else if (prompt.type === 'choose_blood_lust_target') {
+      const target = room.players.find(
+        (p) => p.id === choice?.targetId && p.alive && p.id !== player.id
+      );
+      if (target && player.wounds > 0) {
+        applyFeedTransfer(player, target);
+        room.roundEvents.push(`🩸 Blood Lust forced ${player.name} to give 1 wound to ${target.name}!`);
+      }
+    } else if (prompt.type === 'choose_rage_targets') {
+      const ids = Array.isArray(choice?.targetIds) ? choice.targetIds : [];
+      const unique = Array.from(new Set(ids)).slice(0, 2);
+      const hitNames = [];
+      for (const tid of unique) {
+        const target = room.players.find((p) => p.id === tid && p.alive);
+        if (target) {
+          const b = room.pendingAttacks.get(target.id);
+          if (b) b.wounds += 1;
+          hitNames.push(target.name);
+        }
+      }
+      if (hitNames.length > 0) {
+        room.roundEvents.push(`😡 Rage! ${player.name} wounded ${hitNames.join(' & ')}.`);
       }
     } else if (prompt.type === 'discard_keep_down') {
       if (choice?.cardUid) {
@@ -1393,7 +1843,7 @@ export class GameManager {
       room.resolutionStage = 'defenses';
       for (const p of room.players.filter((x) => x.alive)) {
         const b = room.pendingAttacks.get(p.id);
-        if (!b || p.underTerror) continue;
+        if (!b || p.underTerror || isRisenRevenant(p)) continue;
         const netWounds = Math.max(0, b.wounds - b.dodgeInstants);
         const netBites = Math.max(0, b.bites - b.garlicInstants);
         const projectedWounds = p.wounds + netWounds;
@@ -1435,7 +1885,10 @@ export class GameManager {
       for (const p of room.players.filter((x) => x.alive)) {
         const b = room.pendingAttacks.get(p.id);
         if (!b) continue;
-        const isCursed = p.keepUp.some((c) => c.cardId === 'curse');
+        const isCursed =
+          isRisenRevenant(p) ||
+          Boolean(p.poisonedThisRound) ||
+          p.keepUp.some((c) => c.cardId === 'curse');
         const totalHeals = isCursed ? 0 : b.healInstants + b.peaceCount;
         b.healsRemaining = totalHeals;
         b.healChoices = [];
@@ -1506,7 +1959,20 @@ export class GameManager {
   }
 
   settlePreDamageBucket(room, p, b) {
-    const isCursed = p.keepUp.some((c) => c.cardId === 'curse');
+    // Risen Revenant is immune to Healing, Bites, Turned, and all normal attacks (only Remains holder's Daylight wounds it!)
+    if (isRisenRevenant(p)) {
+      if (b.turnedCardReceived) this.discardCard(room, b.turnedCardReceived);
+      b.settledNetWounds = 0;
+      b.settledNetStakes = 0;
+      b.settledNetBites = 0;
+      b.settledDodgeBlocks = 0;
+      b.settledGarlicBlocks = 0;
+      b.settledHealsUsed = 0;
+      b.preDamageSettled = true;
+      return;
+    }
+
+    const isCursed = p.keepUp.some((c) => c.cardId === 'curse') || Boolean(p.poisonedThisRound);
 
     let netWounds = b.wounds;
     let netStakes = b.stakes;
@@ -1650,17 +2116,52 @@ export class GameManager {
       }
 
       if (died) {
-        p.alive = false;
-        p.roleRevealed = true;
-        newlyEliminated.push({
-          playerId: p.id,
-          playerName: p.name,
-          crest: p.crest,
-          role: p.role,
-          wasTurned: p.turnedCount > 0,
-          isTurnedHunter: isTurnedHunter(p),
-          stakedVamp,
-        });
+        // Revenant 1st death -> immediately rises, reveals role, draws from Revenant deck, shuffles Remains into main deck!
+        if (p.role === 'revenant' && !p.revenantRisen) {
+          p.revenantRisen = true;
+          p.roleRevealed = true;
+          p.alive = true;
+          p.wounds = 0;
+          p.biteTokens = 0;
+          p.turnedCount = 0;
+          p.turnedRevealed = false;
+          p.keepUp = p.keepUp.filter((c) => c.cardId !== 'curse' && c.cardId !== 'mind_control' && c.cardId !== 'suspicion' && c.cardId !== 'possession');
+          p.keepDown = p.keepDown.filter((c) => c.cardId !== 'turned');
+          p.possessionPendingFrom = null;
+          p.possessedBy = null;
+          room.deck = shuffle([...room.deck, makeRemainsCard()]);
+          room.roundRevenantRisenNotices.push({
+            playerId: p.id,
+            playerName: p.name,
+            crest: p.crest,
+          });
+          room.roundEvents.push(
+            `🪦 ${p.name} rose from the grave as THE REVENANT! The Remains have been shuffled into the main deck!`
+          );
+        } else {
+          p.alive = false;
+          p.roleRevealed = true;
+          if (p.keepUp.some((c) => c.cardId === 'remains')) {
+            const revAlive = room.players.some((pl) => isRisenRevenant(pl) && pl.alive);
+            if (revAlive) room.revenantWon = true;
+          }
+          // Nullify Possession if either possessed player or controller dies
+          p.possessedBy = null;
+          p.possessionPendingFrom = null;
+          for (const other of room.players) {
+            if (other.possessedBy === p.id) other.possessedBy = null;
+            if (other.possessionPendingFrom === p.id) other.possessionPendingFrom = null;
+          }
+          newlyEliminated.push({
+            playerId: p.id,
+            playerName: p.name,
+            crest: p.crest,
+            role: p.role,
+            wasTurned: p.turnedCount > 0,
+            isTurnedHunter: isTurnedHunter(p),
+            stakedVamp,
+          });
+        }
       }
 
       reportEntries.push({
@@ -1713,7 +2214,7 @@ export class GameManager {
       vampireCheckMessage,
     };
 
-    const outcome = checkWinCondition(room.players);
+    const outcome = checkWinCondition(room.players, { revenantWon: Boolean(room.revenantWon) });
     if (outcome) {
       room.finalResults = {
         ...outcome,
@@ -1840,7 +2341,14 @@ export class GameManager {
       const p = room.players.find((pl) => pl.id === prompt.playerId);
       if (!p || !p.isBot) continue;
       this.schedule(room, 550 + Math.floor(Math.random() * 600), () => {
-        if (room.phase !== 'resolving_choices' && room.phase !== 'mob_discard') return;
+        if (
+          room.phase !== 'resolving_choices' &&
+          room.phase !== 'mob_discard' &&
+          room.phase !== 'daylight_window' &&
+          room.phase !== 'pre_resolve'
+        ) {
+          return;
+        }
         if (!room.pendingPrompts.some((pr) => pr.id === prompt.id)) return;
         this.submitPromptChoice(room.code, p.id, prompt.id, chooseBotPromptAnswer(prompt, p, room));
       });
@@ -1868,14 +2376,15 @@ export class GameManager {
   getPlayerView(room, viewerId) {
     const viewer = room.players.find((p) => p.id === viewerId);
     const living = room.players.filter((p) => p.alive);
-    const myLivingIdx = living.findIndex((p) => p.id === viewerId);
+    const mainLiving = living.filter((p) => !isRisenRevenant(p));
+    const myMainIdx = mainLiving.findIndex((p) => p.id === viewerId);
     const passLeftTarget =
-      myLivingIdx >= 0 && living.length > 1
-        ? living[(myLivingIdx + 1) % living.length]
+      myMainIdx >= 0 && mainLiving.length > 1
+        ? mainLiving[(myMainIdx + 1) % mainLiving.length]
         : null;
     const passFromRight =
-      myLivingIdx >= 0 && living.length > 1
-        ? living[(myLivingIdx - 1 + living.length) % living.length]
+      myMainIdx >= 0 && mainLiving.length > 1
+        ? mainLiving[(myMainIdx - 1 + mainLiving.length) % mainLiving.length]
         : null;
 
     const isGameOver = room.phase === 'game_over';
@@ -1927,21 +2436,30 @@ export class GameManager {
       phase: room.phase,
       round: room.round,
       deckRemaining: room.deck.length,
+      revenantEnabled: Boolean(room.revenantEnabled),
+      revenantDeckRemaining: room.revenantDeck ? room.revenantDeck.length : 0,
       daylightActive: room.daylightActive,
       roundPeaceCount: room.roundPeaceCount || 0,
       roundHolyWaterReveals: room.roundHolyWaterReveals || [],
       roundCuredNotices: room.roundCuredNotices || [],
+      roundRevenantRisenNotices: room.roundRevenantRisenNotices || [],
+      roundRemainsFoundNotices: room.roundRemainsFoundNotices || [],
       passLeftTargetName: passLeftTarget?.name || null,
       passFromName: passFromRight?.name || null,
       minPlayers: MIN_PLAYERS,
       maxPlayers: MAX_PLAYERS,
-      roleDistribution: getRoleDistribution(room.players.length),
+      roleDistribution: getRoleDistribution(room.players.length, Boolean(room.revenantEnabled)),
       turnTimerSeconds: room.turnTimerSeconds,
       turnDeadline: room.turnDeadline,
       hostId: room.hostId,
       viewerId,
       isHost: viewerId === room.hostId,
       myRole: viewer?.role || null,
+      myIsRisenRevenant: viewer ? isRisenRevenant(viewer) : false,
+      myPossessedBy: viewer ? viewer.possessedBy : null,
+      possessedTargets: room.players
+        .filter((pl) => pl.alive && pl.possessedBy === viewerId && !pl.pendingPlayAssignments && pl.chosenCards.length > 0)
+        .map((pl) => ({ id: pl.id, name: pl.name, crest: pl.crest, chosenCards: pl.chosenCards })),
       myIsTurned: viewer ? viewer.turnedCount > 0 : false,
       myIsTurnedHunter: viewer ? isTurnedHunter(viewer) : false,
       myCuredOriginal: viewer ? viewer.curedOriginal : false,
@@ -1982,9 +2500,7 @@ export class GameManager {
       myCanPreResolve: Boolean(
         room.phase === 'pre_resolve' &&
           viewer?.alive &&
-          viewer.keepDown.some(
-            (c) => c.cardId === 'bait' || c.cardId === 'mob' || c.cardId === 'vervain'
-          ) &&
+          this.hasPreResolveCard(viewer) &&
           !room.preResolveDoneIds.includes(viewerId)
       ),
       knownAllyIds,
