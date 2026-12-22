@@ -86,6 +86,7 @@ export default function App() {
     curedKeys: string[];
     revRisenKeys: string[];
     remainsKeys: string[];
+    ghostRevivedKeys: string[];
   } | null>(null);
 
   const gs = client.gameState;
@@ -103,10 +104,11 @@ export default function App() {
     const curedNotices = gs.roundCuredNotices || [];
     const revRisenNotices = gs.roundRevenantRisenNotices || [];
     const remainsNotices = gs.roundRemainsFoundNotices || [];
+    const ghostRevivedNotices = gs.roundGhostRevivedNotices || [];
     const prev = prevStatusRef.current;
 
-    // Queue short card deal / pass / discard animations for living players
-    if (gs.myAlive) {
+    // Queue short card deal / pass / discard animations for active players & Ghosts
+    if ((gs.myAlive && !gs.myKnockedOut) || (gs.ghostEnabled && gs.myIsGhost)) {
       const nextPhaseAnims: CardPhaseAnimEvent[] = [];
       const stamp = Date.now();
       if (
@@ -123,7 +125,8 @@ export default function App() {
         prev.code === gs.code &&
         prev.phase === 'select_pick1' &&
         gs.phase === 'select_pick2' &&
-        !gs.myIsRisenRevenant
+        !gs.myIsRisenRevenant &&
+        !gs.myIsGhost
       ) {
         const livingPlayers = gs.players.filter((p) => p.alive);
         const myIdx = livingPlayers.findIndex((p) => p.id === gs.viewerId);
@@ -298,6 +301,18 @@ export default function App() {
           actorCrest: rem.crest,
         });
       }
+      for (const gr of ghostRevivedNotices) {
+        const key = `${gs.round}_${gr.playerId}`;
+        if (prev.ghostRevivedKeys.includes(key)) continue;
+        nextEvents.push({
+          id: `ghost_rev_${stamp}_${gr.playerId}`,
+          type: 'ghost_revived',
+          amount: 1,
+          actorName: gr.playerName,
+          actorCrest: gr.crest,
+          curedName: gr.reviverName,
+        });
+      }
 
       // Queue global ROLE REVEALED animations when a living player's role (or Turned card) flips face-up!
       // (Skip players slain this same round or already announced by Holy Water / Cure above.)
@@ -375,6 +390,7 @@ export default function App() {
       ),
       revRisenKeys: revRisenNotices.map((rr) => `${gs.round}_${rr.playerId}`),
       remainsKeys: remainsNotices.map((rem) => `${gs.round}_${rem.playerId}`),
+      ghostRevivedKeys: ghostRevivedNotices.map((gr) => `${gs.round}_${gr.playerId}`),
     };
   }, [gs]);
 
@@ -461,6 +477,7 @@ export default function App() {
       <CardPhaseAnimation
         event={phaseAnimQueue[0] || null}
         isRevenantDeck={Boolean(client.gameState?.myIsRisenRevenant)}
+        isGhostDeck={Boolean(client.gameState?.ghostEnabled && client.gameState?.myIsGhost)}
         onFinished={handleFinishPhaseAnim}
       />
 

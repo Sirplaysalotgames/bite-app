@@ -290,8 +290,8 @@ export function useGameClient() {
     [sendRaw]
   );
   const setExpansion = useCallback(
-    (revenantEnabled: boolean) =>
-      sendRaw({ type: 'SET_EXPANSION', revenantEnabled }),
+    (payload: { revenantEnabled?: boolean; ghostEnabled?: boolean }) =>
+      sendRaw({ type: 'SET_EXPANSION', ...payload }),
     [sendRaw]
   );
   const startGame = useCallback(() => sendRaw({ type: 'START_GAME' }), [sendRaw]);

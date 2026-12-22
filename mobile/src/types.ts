@@ -41,7 +41,14 @@ export type BiteCardId =
   | 'reburial'
   | 'revelation'
   | 'vengeance'
-  | 'remains';
+  | 'remains'
+  // Ghost Expansion cards
+  | 'blood_ritual'
+  | 'fright'
+  | 'knocked_out'
+  | 'madness'
+  | 'seeing_things'
+  | 'truth';
 
 export type GamePhase =
   | 'lobby'
@@ -88,6 +95,8 @@ export interface PlayerView {
   isAlly: boolean;
   connected: boolean;
   alive: boolean;
+  isGhost?: boolean;
+  knockedOut?: boolean;
   wounds: number;
   biteTokens: number;
   keepDownCount: number;
@@ -123,7 +132,9 @@ export interface ActionPrompt {
     | 'choose_hallucination_targets'
     | 'choose_horror_target'
     | 'choose_blood_lust_target'
-    | 'choose_rage_targets';
+    | 'choose_rage_targets'
+    | 'choose_seeing_things_target'
+    | 'choose_fright_discard';
   playerId: string;
   title: string;
   subtitle: string;
@@ -226,6 +237,20 @@ export interface RemainsFoundNotice {
   crest: string;
 }
 
+export interface TruthRevealNotice {
+  playerId: string;
+  playerName: string;
+  crest: string;
+  role: Role;
+}
+
+export interface GhostRevivedNotice {
+  playerId: string;
+  playerName: string;
+  crest: string;
+  reviverName: string;
+}
+
 export interface PossessedTargetView {
   id: string;
   name: string;
@@ -240,12 +265,16 @@ export interface GameStateView {
   deckRemaining: number;
   revenantEnabled?: boolean;
   revenantDeckRemaining?: number;
+  ghostEnabled?: boolean;
+  ghostDeckRemaining?: number;
   daylightActive: boolean;
   roundPeaceCount: number;
   roundHolyWaterReveals: HolyWaterRevealNotice[];
   roundCuredNotices: CuredNotice[];
   roundRevenantRisenNotices?: RevenantRisenNotice[];
   roundRemainsFoundNotices?: RemainsFoundNotice[];
+  roundTruthReveals?: TruthRevealNotice[];
+  roundGhostRevivedNotices?: GhostRevivedNotice[];
   passLeftTargetName: string | null;
   passFromName?: string | null;
   minPlayers: number;
@@ -258,6 +287,8 @@ export interface GameStateView {
   isHost: boolean;
   myRole: Role | null;
   myIsRisenRevenant?: boolean;
+  myIsGhost?: boolean;
+  myKnockedOut?: boolean;
   myPossessedBy?: string | null;
   possessedTargets?: PossessedTargetView[];
   myIsTurned: boolean;

@@ -617,9 +617,125 @@ export const REVENANT_CARD_DEFS = {
   },
 };
 
+// ---- GHOST EXPANSION CARDS (optional 35-card Ghost Deck) ----
+export const GHOST_CARD_DEFS = {
+  blood_ritual: {
+    id: 'blood_ritual',
+    name: 'Blood Ritual',
+    count: 3,
+    timing: 'Keep Up',
+    order: 1,
+    category: 'Status',
+    accent: '#D8DDE6',
+    badge: '3 = REVIVE',
+    glyph: '🕯️',
+    summary: 'At 3, discard all 3, take 2 non-lethal wounds, revive a random Ghost.',
+    detail: 'Keep face-up. When you have 3 Blood Rituals (and a Ghost exists), discard all 3, take 2 wounds (cannot kill you), and revive a random Ghost back to life as their original role with no wounds, bites, or cards.',
+    storeMode: 'keep_up',
+    allowSelf: false,
+  },
+  fright: {
+    id: 'fright',
+    name: 'Fright',
+    count: 2,
+    timing: 'Instant',
+    order: 1,
+    category: 'Misc',
+    accent: '#D8DDE6',
+    badge: 'DROP FACE-UP',
+    glyph: '👻',
+    summary: 'Discard 1 face-up card (not Cursed or Remains).',
+    detail: 'Receiver MUST discard 1 face-up card from in front of them (cannot discard Cursed or any card that cannot be discarded such as Remains).',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  knocked_out: {
+    id: 'knocked_out',
+    name: 'Knocked Out',
+    count: 2,
+    timing: 'Keep Up',
+    order: 1,
+    category: 'Status',
+    accent: '#D8DDE6',
+    badge: 'SKIP NEXT RD',
+    glyph: '💤',
+    summary: 'Skip next round completely. Nullifies same-round Possession.',
+    detail: 'Keep face-up. You do not draw, pass, play, or react next round (cards can still be played on you). Nullifies Possession if received the same round. Discarded after that round.',
+    storeMode: 'keep_up',
+    allowSelf: false,
+  },
+  madness: {
+    id: 'madness',
+    name: 'Madness',
+    count: 2,
+    timing: 'Keep Up',
+    order: 1,
+    category: 'Status',
+    accent: '#D8DDE6',
+    badge: '2 = +1 WND',
+    glyph: '🌀',
+    summary: 'At 2, discard both and take 1 non-lethal wound.',
+    detail: 'Keep face-up. If you ever have 2 Madness cards, discard both and take 1 wound (cannot kill you). Resolves before normal wounds, stakes, and bites.',
+    storeMode: 'keep_up',
+    allowSelf: false,
+  },
+  seeing_things: {
+    id: 'seeing_things',
+    name: 'Seeing Things',
+    count: 2,
+    timing: 'Instant',
+    order: 0,
+    category: 'Misc',
+    accent: '#D8DDE6',
+    badge: 'SWAP INCOMING',
+    glyph: '👁️',
+    summary: 'Swap all cards received this round with another living player.',
+    detail: 'Resolves BEFORE anything else. Receiver picks another living player and swaps all other cards they each received this round.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  truth: {
+    id: 'truth',
+    name: 'Truth',
+    count: 2,
+    timing: 'Instant',
+    order: 1,
+    category: 'Misc',
+    accent: '#D8DDE6',
+    badge: 'FLIP ROLE',
+    glyph: '⚖️',
+    summary: 'Target MUST flip their Role card face-up.',
+    detail: 'If you receive this card, you must immediately reveal your Role card and keep it face-up for the rest of the game.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+};
+
 export const ALL_CARD_DEFS = {
   ...CARD_DEFS,
   ...REVENANT_CARD_DEFS,
+  ...GHOST_CARD_DEFS,
+};
+
+// Exact 35-card Ghost Expansion deck (3x Blood Ritual + 2x each of the other 16 cards = 35)
+export const GHOST_DECK_COUNTS = {
+  blood_ritual: 3,
+  fright: 2,
+  knocked_out: 2,
+  madness: 2,
+  seeing_things: 2,
+  truth: 2,
+  cure: 2,
+  curse: 2,
+  dodge: 2,
+  hallucination: 2,
+  haunted: 2,
+  heal: 2,
+  peace: 2,
+  possession: 2,
+  rage: 2,
+  revelation: 2,
+  terror: 2,
 };
 
 // Exact 47-card Revenant deck counts
@@ -722,6 +838,19 @@ export function createRevenantDeck() {
     for (let i = 0; i < count; i++) {
       deck.push({
         uid: `rev_${cardId}_${uidCounter++}`,
+        cardId,
+      });
+    }
+  }
+  return shuffle(deck);
+}
+
+export function createGhostDeck() {
+  const deck = [];
+  for (const [cardId, count] of Object.entries(GHOST_DECK_COUNTS)) {
+    for (let i = 0; i < count; i++) {
+      deck.push({
+        uid: `ghost_${cardId}_${uidCounter++}`,
         cardId,
       });
     }

@@ -202,7 +202,10 @@ wss.on('connection', (ws) => {
       case 'SET_EXPANSION': {
         if (!meta) return;
         const res = gameManager.setExpansion(meta.roomCode, meta.playerId, {
-          revenantEnabled: Boolean(msg.revenantEnabled),
+          revenantEnabled:
+            typeof msg.revenantEnabled === 'boolean' ? msg.revenantEnabled : undefined,
+          ghostEnabled:
+            typeof msg.ghostEnabled === 'boolean' ? msg.ghostEnabled : undefined,
         });
         if (res?.error) send(ws, { type: 'ERROR', message: res.error });
         break;

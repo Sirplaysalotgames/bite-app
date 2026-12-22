@@ -26,7 +26,8 @@ export type StatusEffectType =
   | 'slain'
   | 'role_revealed'
   | 'revenant_risen'
-  | 'remains_found';
+  | 'remains_found'
+  | 'ghost_revived';
 
 export interface StatusEffectEvent {
   id: string;
@@ -247,9 +248,12 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
   const isRevealed = event.type === 'role_revealed';
   const isRevRisen = event.type === 'revenant_risen';
   const isRemainsFound = event.type === 'remains_found';
+  const isGhostRevived = event.type === 'ghost_revived';
   const isHolyWater = isRevealed && Boolean(event.holyWaterReveal);
 
-  const bgColor = isRevRisen || isRemainsFound
+  const bgColor = isGhostRevived
+    ? 'rgba(18, 22, 28, 0.94)'
+    : isRevRisen || isRemainsFound
     ? 'rgba(8, 22, 14, 0.94)'
     : isReceived
     ? 'rgba(12, 6, 11, 0.94)'
@@ -283,7 +287,9 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       : revealedRoleDef?.image
     : undefined;
 
-  const flashColor = isRevRisen || isRemainsFound
+  const flashColor = isGhostRevived
+    ? '#E5E9F0'
+    : isRevRisen || isRemainsFound
     ? '#3FA865'
     : isReceived
     ? '#D4AF37'
@@ -302,7 +308,9 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
               : isBite
                 ? '#9E0E2A'
                 : '#CC1429';
-  const ringColor = isRevRisen || isRemainsFound
+  const ringColor = isGhostRevived
+    ? '#FFFFFF'
+    : isRevRisen || isRemainsFound
     ? '#7CE2A0'
     : isReceived
     ? '#E8C55A'
@@ -322,7 +330,9 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                 ? '#E0344E'
                 : '#F2E6D0';
 
-  const title = isRevRisen
+  const title = isGhostRevived
+    ? 'GHOST REVIVED!'
+    : isRevRisen
     ? 'REVENANT RISEN!'
     : isRemainsFound
     ? 'REMAINS DRAWN!'
@@ -368,7 +378,9 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       ? 'Turned Vampire'
       : slainRoleDef?.name || 'Unknown';
 
-  const subtitle = isRevRisen
+  const subtitle = isGhostRevived
+    ? `${event.actorCrest || ''} ${event.actorName || 'A Ghost'} was revived by ${event.curedName || 'a Blood Ritual'} with no wounds, bites, or cards!`
+    : isRevRisen
     ? `${event.actorCrest || ''} ${event.actorName || 'A player'} rose from the grave as THE REVENANT! The Remains are now shuffled into the main deck!`
     : isRemainsFound
     ? `${event.actorCrest || ''} ${event.actorName || 'A player'} drew the REMAINS! If they die, the Revenant WINS! Only their Daylight wounds the Revenant.`
@@ -493,7 +505,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
             )}
             {isWound && <WoundTokenIcon size={156} />}
             {isBite && <BiteTokenIcon size={156} />}
-            {(isTurned || isHeal || isCure || isSlain || isRevealed || isRevRisen || isRemainsFound) && (
+            {(isTurned || isHeal || isCure || isSlain || isRevealed || isRevRisen || isRemainsFound || isGhostRevived) && (
               <View style={styles.cardVisualRow}>
                 {isHolyWater && CARD_DEFS.holy_water.fullCardImage && (
                   <View style={styles.hwBadgeCard}>
@@ -512,12 +524,15 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                     isSlain && { borderColor: '#FF6B80' },
                     isRevealed && { borderColor: COLORS.goldBright },
                     (isRevRisen || isRemainsFound) && { borderColor: '#7CE2A0' },
+                    isGhostRevived && { borderColor: '#FFFFFF', backgroundColor: '#FFFFFF' },
                     isHolyWater && { borderColor: '#9ED5FF', width: 158, height: 215 },
                   ]}
                 >
                   <Image
                     source={
-                      isRevRisen
+                      isGhostRevived
+                        ? CARD_DEFS.blood_ritual.fullCardImage
+                        : isRevRisen
                         ? ROLE_DEFS.revenant.image
                         : isRemainsFound
                           ? CARD_DEFS.remains.fullCardImage

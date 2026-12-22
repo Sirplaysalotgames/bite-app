@@ -8,7 +8,13 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CARD_BACK_IMAGE, CARD_DEFS, getCardImage, REVENANT_CARD_BACK_IMAGE } from '../cards';
+import {
+  CARD_BACK_IMAGE,
+  CARD_DEFS,
+  getCardImage,
+  GHOST_CARD_BACK_IMAGE,
+  REVENANT_CARD_BACK_IMAGE,
+} from '../cards';
 import { COLORS, FONTS, SHADOWS } from '../theme';
 import { BiteCardId } from '../types';
 import { BiteCardArtwork, FiligreeCorner, WaxSeal } from './VictorianIcons';
@@ -18,6 +24,7 @@ interface GameCardProps {
   cardId: BiteCardId;
   cardUid?: string;
   isRevenantDeck?: boolean;
+  isGhostDeck?: boolean;
   size?: 'hand' | 'mini';
   faceDown?: boolean;
   selected?: boolean;
@@ -36,6 +43,7 @@ export function GameCard({
   cardId,
   cardUid,
   isRevenantDeck = false,
+  isGhostDeck = false,
   size = 'hand',
   faceDown = false,
   selected = false,
@@ -44,8 +52,12 @@ export function GameCard({
   onPress,
 }: GameCardProps) {
   const def = CARD_DEFS[cardId];
-  const resolvedImage = getCardImage(cardId, { isRevenantDeck, cardUid });
-  const backImg = isRevenantDeck ? REVENANT_CARD_BACK_IMAGE : CARD_BACK_IMAGE;
+  const resolvedImage = getCardImage(cardId, { isRevenantDeck, isGhostDeck, cardUid });
+  const backImg = isGhostDeck
+    ? GHOST_CARD_BACK_IMAGE
+    : isRevenantDeck
+      ? REVENANT_CARD_BACK_IMAGE
+      : CARD_BACK_IMAGE;
   const dims = SIZE_MAP[size];
   const isMini = size === 'mini';
 
@@ -92,7 +104,7 @@ export function GameCard({
             styles.backWrap,
             {
               borderRadius: isMini ? 5 : 10,
-              backgroundColor: isRevenantDeck ? '#023401' : '#3A0308',
+              backgroundColor: isGhostDeck ? '#FFFFFF' : isRevenantDeck ? '#023401' : '#3A0308',
             },
           ]}
         >

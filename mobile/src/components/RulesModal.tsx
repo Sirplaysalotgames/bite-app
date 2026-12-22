@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ALL_CARD_IDS, CARD_DEFS, REVENANT_CARD_IDS, ROLE_DEFS, ROLE_TABLE } from '../cards';
+import { ALL_CARD_IDS, CARD_DEFS, GHOST_CARD_IDS, REVENANT_CARD_IDS, ROLE_DEFS, ROLE_TABLE } from '../cards';
 import { COLORS, FONTS } from '../theme';
 import { GameCard } from './GameCard';
 
@@ -128,6 +128,34 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
                         {def.name} <Text style={styles.countTag}>×{def.count}</Text>
                       </Text>
                       <Text style={[styles.cardBadge, { borderColor: '#3FA865', color: '#7CE2A0' }]}>
+                        {def.timing}
+                      </Text>
+                    </View>
+                    <Text style={styles.cardDetail}>{def.detail}</Text>
+                  </View>
+                </View>
+              );
+            })}
+
+            <Text style={[styles.sectionLabel, { marginTop: 12 }]}>
+              GHOST EXPANSION (OPTIONAL)
+            </Text>
+            <View style={[styles.howBox, { borderColor: 'rgba(229, 233, 240, 0.45)', backgroundColor: 'rgba(229, 233, 240, 0.08)' }]}>
+              <Text style={styles.howBody}>
+                • Usable standalone or with the Revenant Expansion. Adds the <Text style={styles.gold}>35-card Ghost Deck</Text> (no role changes).{'\n'}
+                • Eliminated players (except the <Text style={styles.gold}>Revenant</Text>) become <Text style={styles.gold}>Ghosts</Text>: considered dead, cannot be targeted, draw <Text style={styles.gold}>2</Text>, play <Text style={styles.gold}>1</Text> on a living player, discard the 2nd (no passing).{'\n'}
+                • <Text style={styles.gold}>Revival:</Text> Collecting <Text style={styles.gold}>3 Blood Rituals</Text> discards them, deals 2 non-lethal wounds, and revives a random Ghost with no wounds, bites, or cards.
+              </Text>
+            </View>
+            {GHOST_CARD_IDS.map((id) => {
+              const def = CARD_DEFS[id];
+              return (
+                <View key={`ghost_codex_${id}`} style={[styles.cardRow, { borderColor: 'rgba(229, 233, 240, 0.3)' }]}>
+                  <GameCard cardId={id} size="mini" isGhostDeck />
+                  <View style={styles.cardMeta}>
+                    <View style={styles.cardNameRow}>
+                      <Text style={styles.cardName}>{def.name}</Text>
+                      <Text style={[styles.cardBadge, { borderColor: '#D8DDE6', color: '#E5E9F0' }]}>
                         {def.timing}
                       </Text>
                     </View>

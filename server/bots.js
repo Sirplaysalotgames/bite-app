@@ -145,6 +145,15 @@ export function chooseBotPromptAnswer(prompt, player, room) {
     return { skip: true };
   }
 
+  if (prompt.type === 'choose_seeing_things_target') {
+    return others[0] ? { targetId: others[0].id } : { skip: true };
+  }
+
+  if (prompt.type === 'choose_fright_discard') {
+    const first = prompt.options?.[0];
+    return first ? { cardUid: first.uid } : { skip: true };
+  }
+
   if (prompt.type === 'choose_feed_save') {
     const vamp = isVampireNow(player);
     const pool = others.filter((p) => (vamp ? !isVampireNow(p) : true));

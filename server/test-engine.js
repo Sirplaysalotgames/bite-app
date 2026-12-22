@@ -946,4 +946,145 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(validAttempt.ok, true, 'Risen Revenant plays 2 cards on 2 different players');
 }
 
+// 22. Verify Ghost Expansion (standalone + combined with Revenant!)
+{
+  const gmG = new GameManager(() => {});
+  const { room: rg, playerId: hg } = gmG.createRoom({ hostName: 'GHost', crest: '🦇' });
+  gmG.joinRoom({ code: rg.code, name: 'GVamp', crest: '🍷' });
+  gmG.joinRoom({ code: rg.code, name: 'GHun', crest: '🗡️' });
+  gmG.joinRoom({ code: rg.code, name: 'GHum1', crest: '🕯️' });
+  gmG.joinRoom({ code: rg.code, name: 'GHum2', crest: '🗝️' });
+  assert.equal(gmG.setExpansion(rg.code, hg, { revenantEnabled: true, ghostEnabled: true }).ok, true);
+  gmG.startGame(rg.code, hg);
+
+  assert.equal(rg.ghostDeck.length, 35, 'Ghost deck has exactly 35 cards');
+  assert.equal(rg.revenantDeck.length, 47, 'Revenant deck coexists with Ghost deck');
+
+  const [rev, vamp, hun, hum1, hum2] = rg.players;
+  rev.role = 'revenant'; rev.revenantRisen = false; rev.revenantFinalDead = false;
+  vamp.role = 'vampire'; hun.role = 'hunter'; hum1.role = 'human'; hum2.role = 'human';
+
+  // Kill hum1 -> becomes Ghost!
+  hum1.wounds = 2;
+  rg.phase = 'play_phase';
+  rev.chosenCards = [{ uid: 'g_a1', cardId: 'garlic' }, { uid: 'g_a2', cardId: 'dodge' }];
+  vamp.chosenCards = [{ uid: 'g_w1', cardId: 'wound' }, { uid: 'g_a3', cardId: 'garlic' }];
+  hun.chosenCards = [{ uid: 'g_a4', cardId: 'garlic' }, { uid: 'g_a5', cardId: 'dodge' }];
+  hum1.chosenCards = [{ uid: 'g_a6', cardId: 'garlic' }, { uid: 'g_a7', cardId: 'dodge' }];
+  hum2.chosenCards = [{ uid: 'g_a8', cardId: 'garlic' }, { uid: 'g_a9', cardId: 'dodge' }];
+  gmG.submitPlayCards(rg.code, rev.id, [{ cardUid: 'g_a1', targetId: vamp.id }, { cardUid: 'g_a2', targetId: hun.id }]);
+  gmG.submitPlayCards(rg.code, vamp.id, [{ cardUid: 'g_w1', targetId: hum1.id }, { cardUid: 'g_a3', targetId: hun.id }]);
+  gmG.submitPlayCards(rg.code, hun.id, [{ cardUid: 'g_a4', targetId: hum1.id }, { cardUid: 'g_a5', targetId: vamp.id }]);
+  gmG.submitPlayCards(rg.code, hum1.id, [{ cardUid: 'g_a6', targetId: vamp.id }, { cardUid: 'g_a7', targetId: hun.id }]);
+  gmG.submitPlayCards(rg.code, hum2.id, [{ cardUid: 'g_a8', targetId: vamp.id }, { cardUid: 'g_a9', targetId: hun.id }]);
+
+  assert.equal(hum1.alive, false, 'Slain Human is dead');
+  assert.equal(hum1.isGhost, true, 'Slain Human becomes a Ghost');
+  assert.equal(hum1.knowsTeammates, false, 'Human Ghost does NOT know Vampires after Vampire Check');
+  assert.equal(hum1.knownAllyIds.length, 0, 'Human Ghost has no known Vampire allies');
+
+  // Revenant 2nd (final) death -> NEVER becomes a Ghost!
+  rev.revenantRisen = true; rev.revenantFinalDead = true; rev.alive = false; rev.isGhost = true;
+  // Reset properly and test draft isolation for hum1 ghost (and a 2nd ghost hum2)
+  rev.revenantFinalDead = false; rev.alive = true; rev.isGhost = false;
+  hum2.alive = false; hum2.isGhost = true;
+
+  gmG.beginSelectionPick1(rg);
+  assert.equal(hum1.hand.length, 2, 'Ghost draws 2 cards from Ghost deck');
+  assert.equal(hum2.hand.length, 2, '2nd Ghost draws 2 cards from Ghost deck');
+  assert.ok(hum1.hand.every((c) => c.uid.startsWith('ghost_')), 'Ghost hand comes from Ghost deck');
+  const g1Keep = hum1.hand[0].uid;
+  const g1Drop = hum1.hand[1].uid;
+  const g2Keep = hum2.hand[0].uid;
+
+  gmG.submitDraftPick(rg.code, rev.id, rev.hand[0].uid);
+  gmG.submitDraftPick(rg.code, vamp.id, vamp.hand[0].uid);
+  gmG.submitDraftPick(rg.code, hun.id, hun.hand[0].uid);
+  gmG.submitDraftPick(rg.code, hum1.id, g1Keep);
+  gmG.submitDraftPick(rg.code, hum2.id, g2Keep);
+
+  assert.equal(hum1.chosenCards.length, 1, 'Ghost keeps 1 card to play');
+  assert.equal(hum1.hand.length, 0, 'Ghost discards 2nd card immediately (no passing)');
+  assert.ok(rg.ghostDiscard.some((c) => c.uid === g1Drop), 'Ghost discarded card goes to ghostDiscard');
+
+  // Ghost cannot target another Ghost!
+  rg.phase = 'play_phase';
+  const badGhostTarget = gmG.submitPlayCards(rg.code, hum1.id, [{ cardUid: g1Keep, targetId: hum2.id }]);
+  assert.ok(badGhostTarget.error, 'Ghosts cannot target other Ghosts');
+  const okGhostTarget = gmG.submitPlayCards(rg.code, hum1.id, [{ cardUid: g1Keep, targetId: vamp.id }]);
+  assert.equal(okGhostTarget.ok, true, 'Ghost can play card on a living player');
+
+  // Truth reveals role, Madness (2x) deals 1 non-lethal wound, Blood Ritual (3x) deals 2 non-lethal wounds & revives a Ghost!
+  hun.roleRevealed = false;
+  hun.wounds = 3; // Human=3, Hunter=4 lethal — Madness & Blood Ritual MUST NOT kill Hunter!
+  hun.keepUp = [
+    { uid: 'mad1', cardId: 'madness' },
+    { uid: 'br1', cardId: 'blood_ritual' },
+    { uid: 'br2', cardId: 'blood_ritual' },
+  ];
+  rg.roundPasses = [
+    { senderId: hum1.id, cardUid: 'ghost_truth_1', cardId: 'truth', targetId: hun.id },
+    { senderId: hum1.id, cardUid: 'ghost_mad_2', cardId: 'madness', targetId: hun.id },
+    { senderId: hum1.id, cardUid: 'ghost_br_3', cardId: 'blood_ritual', targetId: hun.id },
+  ];
+  rg.pendingAttacks = new Map(rg.players.filter((p) => p.alive).map((p) => [p.id, {
+    wounds: 0, bites: 0, stakes: 0, dodgeInstants: 0, garlicInstants: 0, healInstants: 0,
+    peaceCount: 0, healsRemaining: 0, healChoices: [], blockedWounds: 0, blockedBites: 0,
+    blockedStakes: 0, turnedCardReceived: null, curedThisRound: false, woundsBefore: p.wounds, bitesBefore: p.biteTokens,
+  }]));
+  gmG.executeResolutionPasses(rg);
+  assert.equal(hun.roleRevealed, true, 'Truth flipped target role face-up');
+  assert.equal(hun.wounds, 3, 'Madness & Blood Ritual cannot kill a player at threshold-1');
+  assert.equal(hun.keepUp.filter((c) => c.cardId === 'madness').length, 0, 'Both Madness discarded');
+  assert.equal(hun.keepUp.filter((c) => c.cardId === 'blood_ritual').length, 0, 'All 3 Blood Rituals discarded');
+  const revivedCount = [hum1, hum2].filter((g) => g.alive && !g.isGhost).length;
+  assert.equal(revivedCount, 1, 'Blood Ritual revived exactly 1 random Ghost!');
+
+  // Fright cannot discard Curse or Remains!
+  vamp.keepUp = [
+    { uid: 'c_no', cardId: 'curse' },
+    { uid: 'r_no', cardId: 'remains' },
+    { uid: 's_ok', cardId: 'suspicion' },
+  ];
+  rg.roundPasses = [{ senderId: hum1.id, cardUid: 'ghost_fr_1', cardId: 'fright', targetId: vamp.id }];
+  rg.pendingPrompts = [];
+  gmG.beginResolutionPipeline(rg);
+  const frightPrompt = rg.pendingPrompts.find((pr) => pr.type === 'choose_fright_discard' && pr.playerId === vamp.id);
+  assert.ok(frightPrompt, 'Fright prompt created');
+  assert.equal(frightPrompt.options.length, 1, 'Fright excludes Curse and Remains');
+  assert.equal(frightPrompt.options[0].cardId, 'suspicion');
+
+  // Knocked Out nullifies same-round Possession & skips next round!
+  vamp.possessionPendingFrom = null;
+  vamp.keepUp = [];
+  rg.roundPasses = [
+    { senderId: hun.id, cardUid: 'pos_1', cardId: 'possession', targetId: vamp.id },
+    { senderId: hum1.id, cardUid: 'ko_1', cardId: 'knocked_out', targetId: vamp.id },
+  ];
+  rg.pendingPrompts = [];
+  gmG.beginResolutionPipeline(rg);
+  assert.equal(vamp.possessionPendingFrom, null, 'Knocked Out nullified same-round Possession');
+  assert.equal(vamp.knockedOutPending, true, 'Knocked Out scheduled for next round');
+  gmG.prepareRound(rg);
+  assert.equal(vamp.knockedOut, true, 'Knocked Out active next round');
+  assert.equal(vamp.hand.length, 0, 'Knocked Out player does not draw');
+
+  // Seeing Things swaps incoming cards BEFORE anything else!
+  vamp.knockedOut = false;
+  const vampWoundsBefore = vamp.wounds;
+  const hunWoundsBefore = hun.wounds;
+  rg.roundPasses = [
+    { senderId: hum1.id, cardUid: 'st_1', cardId: 'seeing_things', targetId: hun.id },
+    { senderId: hum2.id, cardUid: 'w_swap', cardId: 'wound', targetId: hun.id },
+    { senderId: rev.id, cardUid: 'h_swap', cardId: 'heal', targetId: vamp.id },
+  ];
+  gmG.beginResolutionPipeline(rg);
+  assert.equal(rg.resolutionStage, 'seeing_things', 'Seeing Things runs before everything else');
+  const stPrompt = rg.pendingPrompts.find((pr) => pr.type === 'choose_seeing_things_target' && pr.playerId === hun.id);
+  assert.ok(stPrompt, 'Seeing Things prompt created');
+  gmG.submitPromptChoice(rg.code, hun.id, stPrompt.id, { targetId: vamp.id });
+  assert.equal(vamp.wounds, vampWoundsBefore + 1, 'Wound swapped to vamp by Seeing Things');
+  assert.equal(hun.wounds, Math.max(0, hunWoundsBefore - 1), 'Heal swapped to hun by Seeing Things');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

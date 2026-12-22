@@ -3,6 +3,7 @@ import { BiteCardId, Role, RoleDistribution } from './types';
 
 export const CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/card_back.png');
 export const REVENANT_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/revenant_card_back.jpg');
+export const GHOST_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/ghost_card_back.jpg');
 export const ROLE_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/role_card_back.jpg');
 export const PARLOR_BG_IMAGE: ImageSourcePropType = require('../assets/images/parlor_bg.jpg');
 export const BITE_LOGO_IMAGE: ImageSourcePropType = require('../assets/images/bite_logo.png');
@@ -57,6 +58,26 @@ const CARD_IMG_REV_HEAL: ImageSourcePropType = require('../assets/cards/rev_heal
 const CARD_IMG_REV_STAKE: ImageSourcePropType = require('../assets/cards/rev_stake.jpg');
 const CARD_IMG_REV_WOUND: ImageSourcePropType = require('../assets/cards/rev_wound.jpg');
 
+// Ghost Expansion artwork (6 new cards + 11 white-framed Ghost Deck variants)
+const CARD_IMG_BLOOD_RITUAL: ImageSourcePropType = require('../assets/cards/blood_ritual.png');
+const CARD_IMG_FRIGHT: ImageSourcePropType = require('../assets/cards/fright.png');
+const CARD_IMG_KNOCKED_OUT: ImageSourcePropType = require('../assets/cards/knocked_out.png');
+const CARD_IMG_MADNESS: ImageSourcePropType = require('../assets/cards/madness.png');
+const CARD_IMG_SEEING_THINGS: ImageSourcePropType = require('../assets/cards/seeing_things.png');
+const CARD_IMG_TRUTH: ImageSourcePropType = require('../assets/cards/truth.png');
+
+const CARD_IMG_GHOST_CURE: ImageSourcePropType = require('../assets/cards/ghost_cure.png');
+const CARD_IMG_GHOST_CURSE: ImageSourcePropType = require('../assets/cards/ghost_curse.png');
+const CARD_IMG_GHOST_DODGE: ImageSourcePropType = require('../assets/cards/ghost_dodge.png');
+const CARD_IMG_GHOST_HALLUCINATION: ImageSourcePropType = require('../assets/cards/ghost_hallucination.png');
+const CARD_IMG_GHOST_HAUNTED: ImageSourcePropType = require('../assets/cards/ghost_haunted.png');
+const CARD_IMG_GHOST_HEAL: ImageSourcePropType = require('../assets/cards/ghost_heal.png');
+const CARD_IMG_GHOST_PEACE: ImageSourcePropType = require('../assets/cards/ghost_peace.png');
+const CARD_IMG_GHOST_POSSESSION: ImageSourcePropType = require('../assets/cards/ghost_possession.png');
+const CARD_IMG_GHOST_RAGE: ImageSourcePropType = require('../assets/cards/ghost_rage.png');
+const CARD_IMG_GHOST_REVELATION: ImageSourcePropType = require('../assets/cards/ghost_revelation.png');
+const CARD_IMG_GHOST_TERROR: ImageSourcePropType = require('../assets/cards/ghost_terror.png');
+
 export const REVENANT_VARIANT_IMAGES: Partial<Record<BiteCardId, ImageSourcePropType>> = {
   cure: CARD_IMG_REV_CURE,
   heal: CARD_IMG_REV_HEAL,
@@ -64,10 +85,30 @@ export const REVENANT_VARIANT_IMAGES: Partial<Record<BiteCardId, ImageSourceProp
   wound: CARD_IMG_REV_WOUND,
 };
 
+export const GHOST_VARIANT_IMAGES: Partial<Record<BiteCardId, ImageSourcePropType>> = {
+  cure: CARD_IMG_GHOST_CURE,
+  curse: CARD_IMG_GHOST_CURSE,
+  dodge: CARD_IMG_GHOST_DODGE,
+  hallucination: CARD_IMG_GHOST_HALLUCINATION,
+  haunted: CARD_IMG_GHOST_HAUNTED,
+  heal: CARD_IMG_GHOST_HEAL,
+  peace: CARD_IMG_GHOST_PEACE,
+  possession: CARD_IMG_GHOST_POSSESSION,
+  rage: CARD_IMG_GHOST_RAGE,
+  revelation: CARD_IMG_GHOST_REVELATION,
+  terror: CARD_IMG_GHOST_TERROR,
+};
+
 export function getCardImage(
   cardId: BiteCardId,
-  options?: { isRevenantDeck?: boolean; cardUid?: string }
+  options?: { isRevenantDeck?: boolean; isGhostDeck?: boolean; cardUid?: string }
 ): ImageSourcePropType | undefined {
+  const useGhost =
+    Boolean(options?.isGhostDeck) ||
+    Boolean(options?.cardUid && options.cardUid.startsWith('ghost_'));
+  if (useGhost && GHOST_VARIANT_IMAGES[cardId]) {
+    return GHOST_VARIANT_IMAGES[cardId];
+  }
   const useRev =
     Boolean(options?.isRevenantDeck) ||
     Boolean(options?.cardUid && options.cardUid.startsWith('rev_'));
@@ -702,6 +743,97 @@ export const CARD_DEFS: Record<BiteCardId, CardDef> = {
     allowSelf: false,
     fullCardImage: CARD_IMG_REMAINS,
   },
+  // ---- GHOST EXPANSION CARDS ----
+  blood_ritual: {
+    id: 'blood_ritual',
+    name: 'Blood Ritual',
+    count: 3,
+    timing: 'Keep Up',
+    orderLabel: '1st',
+    category: 'Status',
+    accent: '#D8DDE6',
+    badge: '3 = REVIVE',
+    glyph: '🕯️',
+    summary: 'At 3, discard all 3, take 2 non-lethal wounds & revive a Ghost.',
+    detail: 'Keep face-up. When you have 3 Blood Rituals (and a Ghost exists), discard all 3, take 2 wounds (cannot kill you), and revive a random Ghost as their original role with no wounds, bites, or cards.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_BLOOD_RITUAL,
+  },
+  fright: {
+    id: 'fright',
+    name: 'Fright',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '1st',
+    category: 'Misc',
+    accent: '#D8DDE6',
+    badge: 'DROP FACE-UP',
+    glyph: '👻',
+    summary: 'Discard 1 face-up card (not Cursed or Remains).',
+    detail: 'Receiver MUST discard 1 face-up card from in front of them (cannot discard Cursed or any card that cannot be discarded such as Remains).',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_FRIGHT,
+  },
+  knocked_out: {
+    id: 'knocked_out',
+    name: 'Knocked Out',
+    count: 2,
+    timing: 'Keep Up',
+    orderLabel: 'Status',
+    category: 'Status',
+    accent: '#D8DDE6',
+    badge: 'SKIP NEXT RD',
+    glyph: '💤',
+    summary: 'Skip next round completely. Nullifies same-round Possession.',
+    detail: 'Keep face-up. You do not draw, pass, play, or react next round (cards can still be played on you). Nullifies Possession if received the same round. Discarded after that round.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_KNOCKED_OUT,
+  },
+  madness: {
+    id: 'madness',
+    name: 'Madness',
+    count: 2,
+    timing: 'Keep Up',
+    orderLabel: '1st',
+    category: 'Status',
+    accent: '#D8DDE6',
+    badge: '2 = +1 WND',
+    glyph: '🌀',
+    summary: 'At 2, discard both and take 1 non-lethal wound.',
+    detail: 'Keep face-up. If you ever have 2 Madness cards, discard both and take 1 wound (cannot kill you). Resolves before normal wounds, stakes, and bites.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_MADNESS,
+  },
+  seeing_things: {
+    id: 'seeing_things',
+    name: 'Seeing Things',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '1st (First)',
+    category: 'Misc',
+    accent: '#D8DDE6',
+    badge: 'SWAP INCOMING',
+    glyph: '👁️',
+    summary: 'Swap all cards received this round with another living player.',
+    detail: 'Resolves BEFORE anything else. Receiver picks another living player and swaps all other cards they each received this round.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_SEEING_THINGS,
+  },
+  truth: {
+    id: 'truth',
+    name: 'Truth',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '1st',
+    category: 'Misc',
+    accent: '#D8DDE6',
+    badge: 'FLIP ROLE',
+    glyph: '⚖️',
+    summary: 'Target MUST flip their Role card face-up.',
+    detail: 'If you receive this card, you must immediately reveal your Role card and keep it face-up for the rest of the game.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_TRUTH,
+  },
 };
 
 export const ALL_CARD_IDS: BiteCardId[] = [
@@ -730,6 +862,26 @@ export const REVENANT_CARD_IDS: BiteCardId[] = [
   'vengeance',
   'wound',
   'remains',
+];
+
+export const GHOST_CARD_IDS: BiteCardId[] = [
+  'blood_ritual',
+  'fright',
+  'knocked_out',
+  'madness',
+  'seeing_things',
+  'truth',
+  'cure',
+  'curse',
+  'dodge',
+  'hallucination',
+  'haunted',
+  'heal',
+  'peace',
+  'possession',
+  'rage',
+  'revelation',
+  'terror',
 ];
 
 export interface RoleDef {

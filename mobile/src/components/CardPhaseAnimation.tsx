@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { CARD_BACK_IMAGE, REVENANT_CARD_BACK_IMAGE } from '../cards';
+import { CARD_BACK_IMAGE, GHOST_CARD_BACK_IMAGE, REVENANT_CARD_BACK_IMAGE } from '../cards';
 import { COLORS, FONTS } from '../theme';
 import { playCardFlick } from '../utils/sfx';
 
@@ -25,16 +25,26 @@ export interface CardPhaseAnimEvent {
 interface CardPhaseAnimationProps {
   event: CardPhaseAnimEvent | null;
   isRevenantDeck?: boolean;
+  isGhostDeck?: boolean;
   onFinished: () => void;
 }
 
 export function CardPhaseAnimation({
   event,
   isRevenantDeck = false,
+  isGhostDeck = false,
   onFinished,
 }: CardPhaseAnimationProps) {
-  const cardBack = isRevenantDeck ? REVENANT_CARD_BACK_IMAGE : CARD_BACK_IMAGE;
-  const cardBackStyle = isRevenantDeck ? styles.cardWrapRevenant : styles.cardWrap;
+  const cardBack = isGhostDeck
+    ? GHOST_CARD_BACK_IMAGE
+    : isRevenantDeck
+      ? REVENANT_CARD_BACK_IMAGE
+      : CARD_BACK_IMAGE;
+  const cardBackStyle = isGhostDeck
+    ? styles.cardWrapGhost
+    : isRevenantDeck
+      ? styles.cardWrapRevenant
+      : styles.cardWrap;
   const bgOpacity = useRef(new Animated.Value(0)).current;
   const c0 = useRef(new Animated.Value(0)).current;
   const c1 = useRef(new Animated.Value(0)).current;
@@ -359,6 +369,16 @@ const styles = StyleSheet.create({
     borderWidth: 1.8,
     borderColor: '#3FA865',
     backgroundColor: '#023401',
+    overflow: 'hidden',
+  },
+  cardWrapGhost: {
+    position: 'absolute',
+    width: 112,
+    height: 153,
+    borderRadius: 11,
+    borderWidth: 1.8,
+    borderColor: '#E5E9F0',
+    backgroundColor: '#FFFFFF',
     overflow: 'hidden',
   },
   cardImg: {

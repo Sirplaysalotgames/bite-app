@@ -108,7 +108,11 @@ function CardThumb({
         {
           width,
           height,
-          borderColor: cardUid?.startsWith('rev_') ? '#3FA865' : def.accent || COLORS.gold,
+          borderColor: cardUid?.startsWith('ghost_')
+            ? '#E5E9F0'
+            : cardUid?.startsWith('rev_')
+              ? '#3FA865'
+              : def.accent || COLORS.gold,
         },
       ]}
     >
@@ -245,8 +249,15 @@ export function GameTableScreen({
       ([uid, tId]) => uid !== activePlayCardUid && tId === targetId
     );
 
+  const isGhostPlayer = Boolean(gameState.ghostEnabled && gameState.myIsGhost);
+  const isKnockedOut = Boolean(gameState.myKnockedOut);
+  const canActInDraft =
+    (gameState.myAlive && !isKnockedOut) ||
+    (isGhostPlayer && gameState.phase === 'select_pick1');
+  const canActInPlay = (gameState.myAlive && !isKnockedOut) || isGhostPlayer;
+
   const canTargetInPlay = (p: PlayerView) => {
-    if (!isPlayPhase || !gameState.myAlive || playLocked || !p.alive) return false;
+    if (!isPlayPhase || !canActInPlay || playLocked || !p.alive) return false;
     if (!activePlayCard) return false;
     if (usedByOtherCard(p.id)) return false; // Rulebook: max 1 card per player!
     return true;
@@ -452,9 +463,13 @@ export function GameTableScreen({
 
         {/* Phase instruction banner */}
         <View style={styles.promptBox}>
-          {!gameState.myAlive ? (
+          {!gameState.myAlive && !isGhostPlayer ? (
             <Text style={styles.promptSlain}>
               You have been slain. Watch the survivors finish the night...
+            </Text>
+          ) : isKnockedOut ? (
+            <Text style={styles.promptSlain}>
+              💤 You are Knocked Out this round — skipping draw, play &amp; reactions...
             </Text>
           ) : gameState.phase === 'daylight_window' ? (
             <Text style={styles.promptText}>Checking Daylight before Selection Phase...</Text>
@@ -462,9 +477,11 @@ export function GameTableScreen({
             draftLocked ? (
               <View style={styles.lockedRow}>
                 <Text style={styles.lockedText}>
-                  {gameState.myIsRisenRevenant
-                    ? `1st card picked (${sealedCount}/${livingCount}) — waiting to pick 2nd...`
-                    : `1st card picked (${sealedCount}/${livingCount}) — waiting to pass Left...`}
+                  {isGhostPlayer
+                    ? `Ghost card picked (${sealedCount}/${livingCount}) — waiting...`
+                    : gameState.myIsRisenRevenant
+                      ? `1st card picked (${sealedCount}/${livingCount}) — waiting to pick 2nd...`
+                      : `1st card picked (${sealedCount}/${livingCount}) — waiting to pass Left...`}
                 </Text>
                 <Pressable onPress={onUnselectDraftPick} style={styles.unsealBtn}>
                   <Text style={styles.unsealText}>Undo</Text>
@@ -472,13 +489,19 @@ export function GameTableScreen({
               </View>
             ) : (
               <Text style={styles.promptText}>
-                {gameState.myIsRisenRevenant
-                  ? 'REVENANT DRAFT 1/2: Pick 1 of 3 cards (no passing — you keep the other 2)'
-                  : `SELECTION 1/2: Keep 1 of 3 cards, pass 2 Left ← to ${gameState.passLeftTargetName || 'neighbor'}`}
+                {isGhostPlayer
+                  ? 'GHOST DRAFT: Pick 1 of 2 Ghost cards to play (2nd discarded, no passing)'
+                  : gameState.myIsRisenRevenant
+                    ? 'REVENANT DRAFT 1/2: Pick 1 of 3 cards (no passing — you keep the other 2)'
+                    : `SELECTION 1/2: Keep 1 of 3 cards, pass 2 Left ← to ${gameState.passLeftTargetName || 'neighbor'}`}
               </Text>
             )
           ) : gameState.phase === 'select_pick2' ? (
-            draftLocked ? (
+            isGhostPlayer ? (
+              <Text style={styles.promptText}>
+                Waiting for living players to finish drafting their 2nd card...
+              </Text>
+            ) : draftLocked ? (
               <View style={styles.lockedRow}>
                 <Text style={styles.lockedText}>
                   2nd card picked ({sealedCount}/{livingCount}) — discarding last...
@@ -572,9 +595,12 @@ export function GameTableScreen({
                         REVEALED: {p.curedOriginal ? 'HUMAN (CURED)' : rDef.name.toUpperCase()}
                       </Text>
                     )}
+                    {p.knockedOut && p.alive && (
+                      <Text style={[styles.allyTag, { color: '#D8DDE6' }]}>💤 KNOCKED OUT</Text>
+                    )}
                     {!p.alive && (
-                      <Text style={styles.slainTag}>
-                        SLAIN {rDef ? `• ${rDef.name}` : ''}
+                      <Text style={[styles.slainTag, p.isGhost && { color: '#E5E9F0' }]}>
+                        {p.isGhost ? '👻 GHOST' : 'SLAIN'} {rDef ? `• ${rDef.name}` : ''}
                       </Text>
                     )}
                   </View>
@@ -662,7 +688,7 @@ export function GameTableScreen({
       </ScrollView>
 
       {/* BOTTOM DOCK: Selection Phase OR Play Phase */}
-      {gameState.myAlive && isDraftPhase && (
+      {canActInDraft && isDraftPhase && (
         <View style={[styles.handDock, { paddingBottom: bottomPad }]}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.handRow}>
             {gameState.myHand.map((card) => {
@@ -696,16 +722,18 @@ export function GameTableScreen({
               {draftLocked
                 ? `AWAITING ${livingCount - sealedCount} PLAYER${livingCount - sealedCount === 1 ? '' : 'S'}...`
                 : gameState.phase === 'select_pick1'
-                  ? gameState.myIsRisenRevenant
-                    ? 'KEEP 1ST OF 3 CARDS'
-                    : 'KEEP 1 CARD & PASS 2 LEFT ←'
+                  ? isGhostPlayer
+                    ? 'KEEP 1 OF 2 GHOST CARDS'
+                    : gameState.myIsRisenRevenant
+                      ? 'KEEP 1ST OF 3 CARDS'
+                      : 'KEEP 1 CARD & PASS 2 LEFT ←'
                   : 'KEEP 2ND CARD & DISCARD LAST'}
             </Text>
           </Pressable>
         </View>
       )}
 
-      {gameState.myAlive && isPlayPhase && (
+      {canActInPlay && isPlayPhase && (
         <View style={[styles.handDock, { paddingBottom: bottomPad }]}>
           <View style={styles.playRow}>
             {gameState.myChosenCards.map((card) => {
@@ -1211,14 +1239,17 @@ export function GameTableScreen({
               )}
 
               {(activePrompt.type === 'choose_blood_lust_target' ||
-                activePrompt.type === 'choose_horror_target') && (
+                activePrompt.type === 'choose_horror_target' ||
+                activePrompt.type === 'choose_seeing_things_target') && (
                 <ScrollView style={{ maxHeight: 240, width: '100%' }}>
                   <View style={styles.choiceList}>
                     {gameState.players
                       .filter(
                         (p) =>
                           p.alive &&
-                          (activePrompt.type !== 'choose_blood_lust_target' || !p.isSelf)
+                          ((activePrompt.type !== 'choose_blood_lust_target' &&
+                            activePrompt.type !== 'choose_seeing_things_target') ||
+                            !p.isSelf)
                       )
                       .map((p) => (
                         <Pressable
@@ -1364,6 +1395,7 @@ export function GameTableScreen({
 
               {(activePrompt.type === 'discard_keep_down' ||
                 activePrompt.type === 'choose_mob_discard' ||
+                activePrompt.type === 'choose_fright_discard' ||
                 activePrompt.type === 'suspicion_flip' ||
                 activePrompt.type === 'choose_defense') && (
                 <View style={styles.choiceList}>

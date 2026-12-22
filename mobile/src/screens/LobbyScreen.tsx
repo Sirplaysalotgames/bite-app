@@ -20,7 +20,7 @@ interface LobbyScreenProps {
   onAddBot: () => void;
   onRemoveBot: (botId: string) => void;
   onSetTimer: (seconds: number) => void;
-  onSetExpansion: (revenantEnabled: boolean) => void;
+  onSetExpansion: (payload: { revenantEnabled?: boolean; ghostEnabled?: boolean }) => void;
   onStartGame: () => void;
   onLeave: () => void;
   onOpenRules: () => void;
@@ -144,7 +144,7 @@ export function LobbyScreen({
         {/* Optional Revenant Expansion Toggle */}
         <Pressable
           disabled={!gameState.isHost}
-          onPress={() => onSetExpansion(!gameState.revenantEnabled)}
+          onPress={() => onSetExpansion({ revenantEnabled: !gameState.revenantEnabled })}
           style={[
             styles.expansionCard,
             gameState.revenantEnabled && styles.expansionCardOn,
@@ -166,6 +166,36 @@ export function LobbyScreen({
           >
             <Text style={styles.expansionToggleText}>
               {gameState.revenantEnabled ? 'ON' : 'OFF'}
+            </Text>
+          </View>
+        </Pressable>
+
+        {/* Optional Ghost Expansion Toggle */}
+        <Pressable
+          disabled={!gameState.isHost}
+          onPress={() => onSetExpansion({ ghostEnabled: !gameState.ghostEnabled })}
+          style={[
+            styles.expansionCard,
+            { borderColor: 'rgba(229, 233, 240, 0.35)' },
+            gameState.ghostEnabled && styles.ghostExpansionCardOn,
+          ]}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.expansionTitle, { color: '#E5E9F0' }]}>
+              👻 GHOST EXPANSION {gameState.ghostEnabled ? '• ON' : '• OFF'}
+            </Text>
+            <Text style={styles.expansionSub}>
+              Dead players (except Revenant) become Ghosts &amp; play from the 35-card Ghost Deck — usable standalone or with Revenant!
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.expansionToggle,
+              gameState.ghostEnabled && styles.ghostExpansionToggleOn,
+            ]}
+          >
+            <Text style={[styles.expansionToggleText, gameState.ghostEnabled && { color: '#10141C' }]}>
+              {gameState.ghostEnabled ? 'ON' : 'OFF'}
             </Text>
           </View>
         </Pressable>
@@ -406,6 +436,14 @@ const styles = StyleSheet.create({
   expansionCardOn: {
     backgroundColor: 'rgba(26, 68, 42, 0.45)',
     borderColor: '#3FA865',
+  },
+  ghostExpansionCardOn: {
+    backgroundColor: 'rgba(216, 224, 236, 0.16)',
+    borderColor: '#E5E9F0',
+  },
+  ghostExpansionToggleOn: {
+    borderColor: '#FFFFFF',
+    backgroundColor: '#E5E9F0',
   },
   expansionTitle: {
     fontFamily: FONTS.display,

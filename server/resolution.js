@@ -133,7 +133,13 @@ export function getEligibleDefenseCards(
   { wounds, bites, stakesAsWound, lethalStakes },
   { daylightActive, underTerror }
 ) {
-  if (underTerror || player.keepUp?.some((c) => c.cardId === 'haunted')) return [];
+  if (
+    underTerror ||
+    player.knockedOut ||
+    player.keepUp?.some((c) => c.cardId === 'haunted')
+  ) {
+    return [];
+  }
   const totalWoundLike = wounds + stakesAsWound;
   const totalStakeLike = stakesAsWound + lethalStakes;
   const options = [];
