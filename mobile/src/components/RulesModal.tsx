@@ -121,7 +121,7 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
               const def = CARD_DEFS[id];
               return (
                 <View key={`rev_codex_${id}`} style={[styles.cardRow, { borderColor: 'rgba(63, 168, 101, 0.35)' }]}>
-                  <GameCard cardId={id} size="mini" />
+                  <GameCard cardId={id} size="mini" isRevenantDeck={id !== 'remains'} />
                   <View style={styles.cardMeta}>
                     <View style={styles.cardNameRow}>
                       <Text style={styles.cardName}>

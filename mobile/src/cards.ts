@@ -2,6 +2,7 @@ import { ImageSourcePropType } from 'react-native';
 import { BiteCardId, Role, RoleDistribution } from './types';
 
 export const CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/card_back.png');
+export const REVENANT_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/revenant_card_back.jpg');
 export const ROLE_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/role_card_back.jpg');
 export const PARLOR_BG_IMAGE: ImageSourcePropType = require('../assets/images/parlor_bg.jpg');
 export const BITE_LOGO_IMAGE: ImageSourcePropType = require('../assets/images/bite_logo.png');
@@ -49,6 +50,32 @@ const CARD_IMG_REBURIAL: ImageSourcePropType = require('../assets/cards/reburial
 const CARD_IMG_REVELATION: ImageSourcePropType = require('../assets/cards/revelation.jpg');
 const CARD_IMG_VENGEANCE: ImageSourcePropType = require('../assets/cards/vengeance.jpg');
 const CARD_IMG_REMAINS: ImageSourcePropType = require('../assets/cards/remains.jpg');
+
+// Green-framed Revenant Deck variants of shared base cards
+const CARD_IMG_REV_CURE: ImageSourcePropType = require('../assets/cards/rev_cure.jpg');
+const CARD_IMG_REV_HEAL: ImageSourcePropType = require('../assets/cards/rev_heal.jpg');
+const CARD_IMG_REV_STAKE: ImageSourcePropType = require('../assets/cards/rev_stake.jpg');
+const CARD_IMG_REV_WOUND: ImageSourcePropType = require('../assets/cards/rev_wound.jpg');
+
+export const REVENANT_VARIANT_IMAGES: Partial<Record<BiteCardId, ImageSourcePropType>> = {
+  cure: CARD_IMG_REV_CURE,
+  heal: CARD_IMG_REV_HEAL,
+  stake: CARD_IMG_REV_STAKE,
+  wound: CARD_IMG_REV_WOUND,
+};
+
+export function getCardImage(
+  cardId: BiteCardId,
+  options?: { isRevenantDeck?: boolean; cardUid?: string }
+): ImageSourcePropType | undefined {
+  const useRev =
+    Boolean(options?.isRevenantDeck) ||
+    Boolean(options?.cardUid && options.cardUid.startsWith('rev_'));
+  if (useRev && REVENANT_VARIANT_IMAGES[cardId]) {
+    return REVENANT_VARIANT_IMAGES[cardId];
+  }
+  return CARD_DEFS[cardId]?.fullCardImage;
+}
 
 const ROLE_IMG_HUMAN: ImageSourcePropType = require('../assets/cards/role_human.jpg');
 const ROLE_IMG_HUNTER: ImageSourcePropType = require('../assets/cards/role_hunter.jpg');

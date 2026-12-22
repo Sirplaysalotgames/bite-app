@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CARD_BACK_IMAGE, CARD_DEFS } from '../cards';
+import { CARD_BACK_IMAGE, CARD_DEFS, getCardImage, REVENANT_CARD_BACK_IMAGE } from '../cards';
 import { COLORS, FONTS, SHADOWS } from '../theme';
 import { BiteCardId } from '../types';
 import { BiteCardArtwork, FiligreeCorner, WaxSeal } from './VictorianIcons';
@@ -16,6 +16,8 @@ import { playCardFlick } from '../utils/sfx';
 
 interface GameCardProps {
   cardId: BiteCardId;
+  cardUid?: string;
+  isRevenantDeck?: boolean;
   size?: 'hand' | 'mini';
   faceDown?: boolean;
   selected?: boolean;
@@ -32,6 +34,8 @@ const SIZE_MAP = {
 
 export function GameCard({
   cardId,
+  cardUid,
+  isRevenantDeck = false,
   size = 'hand',
   faceDown = false,
   selected = false,
@@ -40,6 +44,8 @@ export function GameCard({
   onPress,
 }: GameCardProps) {
   const def = CARD_DEFS[cardId];
+  const resolvedImage = getCardImage(cardId, { isRevenantDeck, cardUid });
+  const backImg = isRevenantDeck ? REVENANT_CARD_BACK_IMAGE : CARD_BACK_IMAGE;
   const dims = SIZE_MAP[size];
   const isMini = size === 'mini';
 
@@ -81,18 +87,26 @@ export function GameCard({
       ]}
     >
       {faceDown ? (
-        <View style={[styles.backWrap, { borderRadius: isMini ? 5 : 10 }]}>
+        <View
+          style={[
+            styles.backWrap,
+            {
+              borderRadius: isMini ? 5 : 10,
+              backgroundColor: isRevenantDeck ? '#023401' : '#3A0308',
+            },
+          ]}
+        >
           <Image
-            source={CARD_BACK_IMAGE}
+            source={backImg}
             style={styles.fullImage}
             resizeMode="contain"
           />
           {!isMini && <View style={styles.backBorderOverlay} pointerEvents="none" />}
         </View>
-      ) : def.fullCardImage ? (
+      ) : resolvedImage ? (
         <View style={[styles.fullCardWrap, { borderRadius: isMini ? 5 : 10 }]}>
           <Image
-            source={def.fullCardImage}
+            source={resolvedImage}
             style={styles.fullImage}
             resizeMode="contain"
           />

@@ -459,6 +459,7 @@ export default function App() {
 
       <CardPhaseAnimation
         event={phaseAnimQueue[0] || null}
+        isRevenantDeck={Boolean(client.gameState?.myIsRisenRevenant)}
         onFinished={handleFinishPhaseAnim}
       />
 

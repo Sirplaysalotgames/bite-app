@@ -12,7 +12,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CARD_BACK_IMAGE, CARD_DEFS, ROLE_CARD_BACK_IMAGE, ROLE_DEFS } from '../cards';
+import { CARD_BACK_IMAGE, CARD_DEFS, getCardImage, ROLE_CARD_BACK_IMAGE, ROLE_DEFS } from '../cards';
 import { COLORS, FONTS, SHADOWS } from '../theme';
 import { ActionPrompt, BiteCardId, GameStateView, PlayerView } from '../types';
 import { GameCard } from '../components/GameCard';
@@ -88,25 +88,32 @@ function getPromptHeaderCardId(prompt: ActionPrompt): BiteCardId | null {
 
 function CardThumb({
   cardId,
+  cardUid,
   width = 50,
 }: {
   cardId: BiteCardId;
+  cardUid?: string;
   width?: number;
 }) {
   const def = CARD_DEFS[cardId];
+  const img = getCardImage(cardId, { cardUid });
   const height = Math.round(width * 1.3636);
-  if (!def?.fullCardImage) {
-    return <GameCard cardId={cardId} size="mini" />;
+  if (!img) {
+    return <GameCard cardId={cardId} cardUid={cardUid} size="mini" />;
   }
   return (
     <View
       style={[
         styles.promptCardThumbWrap,
-        { width, height, borderColor: def.accent || COLORS.gold },
+        {
+          width,
+          height,
+          borderColor: cardUid?.startsWith('rev_') ? '#3FA865' : def.accent || COLORS.gold,
+        },
       ]}
     >
       <Image
-        source={def.fullCardImage}
+        source={img}
         style={styles.roleCardThumbImg}
         resizeMode="contain"
       />
@@ -660,6 +667,7 @@ export function GameTableScreen({
                 <GameCard
                   key={card.uid}
                   cardId={card.cardId}
+                  cardUid={card.uid}
                   size="hand"
                   selected={chosen}
                   sealed={gameState.myPendingDraftUid === card.uid}
@@ -700,6 +708,7 @@ export function GameTableScreen({
                 <View key={card.uid} style={styles.playCardSlot}>
                   <GameCard
                     cardId={card.cardId}
+                    cardUid={card.uid}
                     size="hand"
                     selected={isActive && !playLocked}
                     sealed={playLocked}
@@ -772,7 +781,7 @@ export function GameTableScreen({
               <ScrollView horizontal contentContainerStyle={styles.vaultRow}>
                 {gameState.myKeepDown.map((c) => (
                   <View key={c.uid} style={{ alignItems: 'center', gap: 4 }}>
-                    <GameCard cardId={c.cardId} size="hand" />
+                    <GameCard cardId={c.cardId} cardUid={c.uid} size="hand" />
                     {c.revealed && (
                       <Text style={styles.revealedVaultLabel}>REVEALED</Text>
                     )}
@@ -1363,7 +1372,7 @@ export function GameTableScreen({
                           }}
                           style={[styles.choiceBtn, styles.cardActionBtn]}
                         >
-                          <CardThumb cardId={opt.cardId} width={54} />
+                          <CardThumb cardId={opt.cardId} cardUid={opt.uid} width={54} />
                           <View style={styles.cardActionTextCol}>
                             <Text style={styles.cardChoiceTitle}>
                               {optDef?.name}

@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { CARD_BACK_IMAGE } from '../cards';
+import { CARD_BACK_IMAGE, REVENANT_CARD_BACK_IMAGE } from '../cards';
 import { COLORS, FONTS } from '../theme';
 import { playCardFlick } from '../utils/sfx';
 
@@ -24,10 +24,17 @@ export interface CardPhaseAnimEvent {
 
 interface CardPhaseAnimationProps {
   event: CardPhaseAnimEvent | null;
+  isRevenantDeck?: boolean;
   onFinished: () => void;
 }
 
-export function CardPhaseAnimation({ event, onFinished }: CardPhaseAnimationProps) {
+export function CardPhaseAnimation({
+  event,
+  isRevenantDeck = false,
+  onFinished,
+}: CardPhaseAnimationProps) {
+  const cardBack = isRevenantDeck ? REVENANT_CARD_BACK_IMAGE : CARD_BACK_IMAGE;
+  const cardBackStyle = isRevenantDeck ? styles.cardWrapRevenant : styles.cardWrap;
   const bgOpacity = useRef(new Animated.Value(0)).current;
   const c0 = useRef(new Animated.Value(0)).current;
   const c1 = useRef(new Animated.Value(0)).current;
@@ -169,7 +176,7 @@ export function CardPhaseAnimation({ event, onFinished }: CardPhaseAnimationProp
               <Animated.View
                 key={`deal_${i}`}
                 style={[
-                  styles.cardWrap,
+                  cardBackStyle,
                   {
                     opacity: cfg.anim,
                     transform: [
@@ -196,7 +203,7 @@ export function CardPhaseAnimation({ event, onFinished }: CardPhaseAnimationProp
                   },
                 ]}
               >
-                <Image source={CARD_BACK_IMAGE} style={styles.cardImg} resizeMode="contain" />
+                <Image source={cardBack} style={styles.cardImg} resizeMode="contain" />
               </Animated.View>
             ))}
           </View>
@@ -211,7 +218,7 @@ export function CardPhaseAnimation({ event, onFinished }: CardPhaseAnimationProp
               <Animated.View
                 key={`pass_${i}`}
                 style={[
-                  styles.cardWrap,
+                  cardBackStyle,
                   {
                     opacity: cfg.anim.interpolate({
                       inputRange: [0, 0.78, 1],
@@ -240,7 +247,7 @@ export function CardPhaseAnimation({ event, onFinished }: CardPhaseAnimationProp
                   },
                 ]}
               >
-                <Image source={CARD_BACK_IMAGE} style={styles.cardImg} resizeMode="contain" />
+                <Image source={cardBack} style={styles.cardImg} resizeMode="contain" />
               </Animated.View>
             ))}
           </View>
@@ -250,7 +257,7 @@ export function CardPhaseAnimation({ event, onFinished }: CardPhaseAnimationProp
           <View style={styles.dealRow}>
             <Animated.View
               style={[
-                styles.cardWrap,
+                cardBackStyle,
                 {
                   opacity: c0.interpolate({
                     inputRange: [0, 0.65, 1],
@@ -342,6 +349,16 @@ const styles = StyleSheet.create({
     borderWidth: 1.8,
     borderColor: COLORS.gold,
     backgroundColor: '#3A0308',
+    overflow: 'hidden',
+  },
+  cardWrapRevenant: {
+    position: 'absolute',
+    width: 112,
+    height: 153,
+    borderRadius: 11,
+    borderWidth: 1.8,
+    borderColor: '#3FA865',
+    backgroundColor: '#023401',
     overflow: 'hidden',
   },
   cardImg: {
