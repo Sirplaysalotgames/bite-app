@@ -1111,4 +1111,73 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(rev.keepUp.length, 0, 'Ghost Curse has no effect on risen Revenant');
 }
 
+// 23. Verify Daylight+Knocked Out no stall, Knocked Out 1-round lockout, and Ghost/living Possession 1-round remote control
+{
+  const gmK = new GameManager(() => {});
+  const { room: rk, playerId: hk } = gmK.createRoom({ hostName: 'P1', crest: '🦇' });
+  gmK.joinRoom({ code: rk.code, name: 'P2', crest: '🍷' });
+  gmK.joinRoom({ code: rk.code, name: 'P3', crest: '🗡️' });
+  gmK.joinRoom({ code: rk.code, name: 'P4', crest: '🕯️' });
+  gmK.setExpansion(rk.code, hk, { revenantEnabled: true, ghostEnabled: true });
+  gmK.startGame(rk.code, hk);
+
+  const [p1, p2, p3, p4] = rk.players;
+  p1.role = 'vampire'; p2.role = 'hunter'; p3.role = 'human'; p4.role = 'human';
+
+  // Knocked Out player holding Daylight must NOT stall Daylight window!
+  p2.keepUp = [{ uid: 'ko_x', cardId: 'knocked_out' }];
+  p2.knockedOutPending = true;
+  p2.keepDown = [{ uid: 'dl_ko', cardId: 'daylight' }, { uid: 'fd_ko', cardId: 'feed' }];
+  p2.wounds = 1;
+  p3.keepDown = [{ uid: 'dl_ok', cardId: 'daylight' }];
+  gmK.prepareRound(rk);
+  assert.equal(rk.phase, 'daylight_window');
+  assert.equal(p2.knockedOut, true);
+  assert.equal(gmK.getPlayerView(rk, p2.id).myCanPlayDaylight, false, 'Knocked Out cannot play Daylight');
+  assert.ok(gmK.playDaylight(rk.code, p2.id).error, 'playDaylight rejected while Knocked Out');
+  assert.ok(gmK.useFeed(rk.code, p2.id, p3.id).error, 'Feed rejected while Knocked Out');
+  gmK.skipDaylight(rk.code, p3.id);
+  assert.equal(rk.phase, 'select_pick1', 'Knocked Out Daylight holder does NOT stall daylight_window');
+
+  // After that 1 round, Knocked Out expires & card is discarded!
+  gmK.prepareRound(rk);
+  assert.equal(p2.knockedOut, false, 'Knocked Out lasts only 1 round');
+  assert.equal(p2.keepUp.filter((c) => c.cardId === 'knocked_out').length, 0, 'Knocked Out card discarded after 1 round');
+
+  // Possession by a GHOST lasts 1 round & controller plays from their own phone!
+  p4.alive = false; p4.isGhost = true;
+  p3.keepUp = []; p3.possessionPendingFrom = null; p3.possessedBy = null;
+  rk.roundPasses = [{ senderId: p4.id, cardUid: 'ghost_pos_1', cardId: 'possession', targetId: p3.id }];
+  gmK.beginResolutionPipeline(rk);
+  assert.equal(p3.possessionPendingFrom, p4.id, 'Ghost can inflict Possession');
+  gmK.prepareRound(rk);
+  assert.equal(p3.possessedBy, p4.id, 'Ghost controls possessed player next round');
+  rk.phase = 'play_phase';
+  p3.chosenCards = [{ uid: 'pc1', cardId: 'dodge' }, { uid: 'pc2', cardId: 'garlic' }];
+  assert.ok(
+    gmK.submitPlayCards(rk.code, p3.id, [
+      { cardUid: 'pc1', targetId: p1.id },
+      { cardUid: 'pc2', targetId: p2.id },
+    ]).error,
+    'Possessed player cannot override controller from their own phone'
+  );
+  assert.equal(gmK.getPlayerView(rk, p4.id).possessedTargets.length, 1, 'Ghost controller sees possessed target on own phone');
+  assert.equal(
+    gmK.submitPlayCards(
+      rk.code,
+      p4.id,
+      [
+        { cardUid: 'pc1', targetId: p1.id },
+        { cardUid: 'pc2', targetId: p2.id },
+      ],
+      p3.id
+    ).ok,
+    true,
+    'Ghost controller submits possessed player cards from their own phone'
+  );
+  gmK.prepareRound(rk);
+  assert.equal(p3.possessedBy, null, 'Possession lasts only 1 round');
+  assert.equal(p3.keepUp.filter((c) => c.cardId === 'possession').length, 0, 'Possession card discarded after 1 round');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

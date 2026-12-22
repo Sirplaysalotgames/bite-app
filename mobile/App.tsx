@@ -119,6 +119,7 @@ export default function App() {
           id: `deal_${gs.round}_${stamp}`,
           type: 'deal',
           round: gs.round,
+          cardCount: gs.ghostEnabled && gs.myIsGhost ? 2 : 3,
         });
       } else if (
         prev &&

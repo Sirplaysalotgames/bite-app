@@ -673,7 +673,11 @@ export class GameManager {
         });
       }
       if (p.possessionPendingFrom) {
-        const controller = room.players.find((x) => x.id === p.possessionPendingFrom && x.alive);
+        const controller = room.players.find(
+          (x) =>
+            x.id === p.possessionPendingFrom &&
+            (x.alive || (room.ghostEnabled && x.isGhost))
+        );
         if (controller && p.alive && !p.knockedOut) {
           p.possessedBy = controller.id;
         } else {
@@ -724,8 +728,9 @@ export class GameManager {
   playDaylight(code, playerId) {
     const room = this.rooms.get(code);
     if (!room || room.phase !== 'daylight_window') return { error: 'Not in Daylight window.' };
-    const p = room.players.find((pl) => pl.id === playerId && pl.alive);
-    if (!p) return { error: 'Player not found.' };
+    if (room.pendingDaylightPlayerId) return { error: 'Waiting on Eclipse response for a Daylight card.' };
+    const p = room.players.find((pl) => pl.id === playerId && pl.alive && !pl.knockedOut);
+    if (!p) return { error: 'Cannot play Daylight right now.' };
     const removed = removeKeepDownByType(p, 'daylight');
     if (!removed) return { error: 'You do not hold a Daylight card.' };
     this.discardCard(room, removed);
@@ -814,11 +819,14 @@ export class GameManager {
   skipDaylight(code, playerId) {
     const room = this.rooms.get(code);
     if (!room || room.phase !== 'daylight_window') return { ok: false };
+    if (room.pendingDaylightPlayerId) return { ok: false };
+    const actor = room.players.find((pl) => pl.id === playerId && pl.alive && !pl.knockedOut);
+    if (!actor) return { ok: false };
     if (!room.daylightDecidedIds.includes(playerId)) {
       room.daylightDecidedIds.push(playerId);
     }
     const holders = room.players.filter(
-      (p) => p.alive && p.keepDown.some((c) => c.cardId === 'daylight')
+      (p) => p.alive && !p.knockedOut && p.keepDown.some((c) => c.cardId === 'daylight')
     );
     if (holders.every((p) => room.daylightDecidedIds.includes(p.id))) {
       this.beginSelectionPick1(room);
@@ -1195,6 +1203,9 @@ export class GameManager {
     if (targetPlayerId && targetPlayerId !== playerId && p.possessedBy !== playerId) {
       return { error: 'You are not controlling this player.' };
     }
+    if (p.possessedBy && p.possessedBy !== playerId) {
+      return { error: 'You are Possessed — another player is playing your cards this round.' };
+    }
     if (!Array.isArray(assignments) || assignments.length !== p.chosenCards.length) {
       return { error: `Assign a target for all ${p.chosenCards.length} chosen card(s).` };
     }
@@ -1284,7 +1295,7 @@ export class GameManager {
     if (!room || room.phase === 'lobby' || room.phase === 'game_over') {
       return { error: 'Cannot use Feed right now.' };
     }
-    const p = room.players.find((pl) => pl.id === playerId && pl.alive);
+    const p = room.players.find((pl) => pl.id === playerId && pl.alive && !pl.knockedOut);
     const target = room.players.find((pl) => pl.id === targetId && pl.alive && pl.id !== playerId);
     if (!p || !target) return { error: 'Pick another living player for Feed.' };
     if (p.wounds <= 0) return { error: 'You have no wounds to transfer.' };
@@ -1305,7 +1316,7 @@ export class GameManager {
     if (!room || room.phase === 'lobby' || room.phase === 'game_over') {
       return { error: 'Cannot use Vervain right now.' };
     }
-    const p = room.players.find((pl) => pl.id === playerId && pl.alive);
+    const p = room.players.find((pl) => pl.id === playerId && pl.alive && !pl.knockedOut);
     if (!p) return { error: 'Player not found.' };
     const curseIdx = p.keepUp.findIndex((c) => c.cardId === 'curse');
     if (curseIdx < 0) return { error: 'You are not Cursed.' };
@@ -1335,7 +1346,7 @@ export class GameManager {
     if (statusCardId !== 'haunted' && statusCardId !== 'vengeance') {
       return { error: 'Only Haunted or Vengeance can be removed with Cross/Bible.' };
     }
-    const p = room.players.find((pl) => pl.id === playerId && pl.alive);
+    const p = room.players.find((pl) => pl.id === playerId && pl.alive && !pl.knockedOut);
     if (!p) return { error: 'Player not found.' };
     const statusIdx = p.keepUp.findIndex((c) => c.cardId === statusCardId);
     if (statusIdx < 0) return { error: `You do not have ${statusCardId}.` };
@@ -1494,7 +1505,11 @@ export class GameManager {
           break;
         case 'possession':
           target.keepUp.push(cardObj);
-          if (sender && sender.alive && sender.id !== target.id) {
+          if (
+            sender &&
+            (sender.alive || (room.ghostEnabled && sender.isGhost)) &&
+            sender.id !== target.id
+          ) {
             target.possessionPendingFrom = sender.id;
             room.roundEvents.push(`🕳️ ${target.name} is Possessed — ${sender.name} plays their cards next round!`);
           }
@@ -2713,19 +2728,25 @@ export class GameManager {
 
   scheduleBotPlayAssignments(room) {
     for (const p of room.players) {
-      if (
-        !p.isBot ||
-        !this.canPlayThisRound(room, p) ||
-        p.pendingPlayAssignments ||
-        p.chosenCards.length === 0
-      ) {
+      if (!this.canPlayThisRound(room, p) || p.pendingPlayAssignments || p.chosenCards.length === 0) {
+        continue;
+      }
+      // If a possessed player is controlled by a bot, let the bot submit on their behalf.
+      // If controlled by a human, wait for the human controller to play from their own phone!
+      const controller = p.possessedBy
+        ? room.players.find((pl) => pl.id === p.possessedBy)
+        : null;
+      if (controller && !controller.isBot) {
+        continue;
+      }
+      if (!p.isBot && !controller) {
         continue;
       }
       this.schedule(room, 550 + Math.floor(Math.random() * 950), () => {
         if (room.phase !== 'play_phase' || !this.canPlayThisRound(room, p) || p.pendingPlayAssignments) return;
         const assigns = chooseBotPlayAssignments(p, room);
         if (assigns.length) {
-          this.submitPlayCards(room.code, p.id, assigns);
+          this.submitPlayCards(room.code, controller ? controller.id : p.id, assigns, p.id);
         }
       });
     }
@@ -2896,7 +2917,9 @@ export class GameManager {
       ),
       myCanPlayDaylight: Boolean(
         room.phase === 'daylight_window' &&
+          !room.pendingDaylightPlayerId &&
           viewer?.alive &&
+          !viewer?.knockedOut &&
           viewer.keepDown.some((c) => c.cardId === 'daylight') &&
           !room.daylightDecidedIds.includes(viewerId)
       ),

@@ -220,10 +220,15 @@ export function GameTableScreen({
 
   const isGhostPlayer = Boolean(gameState.ghostEnabled && gameState.myIsGhost);
   const isKnockedOut = Boolean(gameState.myKnockedOut);
+  const isPossessed = Boolean(gameState.myPossessedBy);
+  const possessedController = isPossessed
+    ? gameState.players.find((p) => p.id === gameState.myPossessedBy)
+    : null;
   const canActInDraft =
     (gameState.myAlive && !isKnockedOut) ||
     (isGhostPlayer && gameState.phase === 'select_pick1');
-  const canActInPlay = (gameState.myAlive && !isKnockedOut) || isGhostPlayer;
+  const canActInPlay =
+    ((gameState.myAlive && !isKnockedOut) || isGhostPlayer) && !isPossessed;
 
   const draftCardAllowed = (cardId: string) => {
     if (gameState.phase !== 'select_pick2' || !gameState.myMustPlayAttack) return true;
@@ -524,7 +529,11 @@ export function GameTableScreen({
               MOB! Choose 1 drafted card to discard ({gameState.pendingPromptCount} remaining)...
             </Text>
           ) : gameState.phase === 'play_phase' ? (
-            playLocked ? (
+            isPossessed ? (
+              <Text style={styles.promptSlain}>
+                🕳️ Possessed! {possessedController?.name || 'Another player'} is playing your cards this round...
+              </Text>
+            ) : playLocked ? (
               <View style={styles.lockedRow}>
                 <Text style={styles.lockedText}>
                   Cards locked ({sealedCount}/{livingCount}) — awaiting reveal...
@@ -825,7 +834,7 @@ export function GameTableScreen({
               </ScrollView>
             )}
             <View style={styles.modalActions}>
-              {hasFeed && gameState.myWounds > 0 && gameState.myAlive && (
+              {hasFeed && gameState.myWounds > 0 && gameState.myAlive && !isKnockedOut && (
                 <Pressable
                   onPress={() => {
                     setVaultOpen(false);
@@ -840,7 +849,7 @@ export function GameTableScreen({
                   </View>
                 </Pressable>
               )}
-              {hasVervain && isCursed && gameState.myAlive && (
+              {hasVervain && isCursed && gameState.myAlive && !isKnockedOut && (
                 <Pressable
                   onPress={() => {
                     onUseVervainCurse();
@@ -855,7 +864,7 @@ export function GameTableScreen({
                   </View>
                 </Pressable>
               )}
-              {hasCrossOrBible && isHaunted && onRemoveStatusWithHoly && gameState.myAlive && (
+              {hasCrossOrBible && isHaunted && onRemoveStatusWithHoly && gameState.myAlive && !isKnockedOut && (
                 <Pressable
                   onPress={() => {
                     onRemoveStatusWithHoly('haunted');
@@ -870,7 +879,7 @@ export function GameTableScreen({
                   </View>
                 </Pressable>
               )}
-              {hasCrossOrBible && hasVengeance && onRemoveStatusWithHoly && gameState.myAlive && (
+              {hasCrossOrBible && hasVengeance && onRemoveStatusWithHoly && gameState.myAlive && !isKnockedOut && (
                 <Pressable
                   onPress={() => {
                     onRemoveStatusWithHoly('vengeance');

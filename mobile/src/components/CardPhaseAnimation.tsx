@@ -18,6 +18,7 @@ export interface CardPhaseAnimEvent {
   id: string;
   type: CardPhaseAnimType;
   round: number;
+  cardCount?: number;
   targetName?: string | null;
   fromName?: string | null;
 }
@@ -64,9 +65,10 @@ export function CardPhaseAnimation({
     const timers: ReturnType<typeof setTimeout>[] = [];
 
     if (event.type === 'deal') {
+      const count = event.cardCount || (isGhostDeck ? 2 : 3);
       timers.push(setTimeout(() => playCardFlick(), 90));
       timers.push(setTimeout(() => playCardFlick(), 230));
-      timers.push(setTimeout(() => playCardFlick(), 370));
+      if (count >= 3) timers.push(setTimeout(() => playCardFlick(), 370));
     } else if (event.type === 'pass') {
       timers.push(setTimeout(() => playCardFlick(), 120));
       timers.push(setTimeout(() => playCardFlick(), 260));
@@ -74,17 +76,26 @@ export function CardPhaseAnimation({
       timers.push(setTimeout(() => playCardFlick(), 150));
     }
 
+    const dealCount = event.cardCount || (isGhostDeck ? 2 : 3);
     const anims =
       event.type === 'deal'
         ? Animated.sequence([
             Animated.parallel([
               Animated.timing(bgOpacity, { toValue: 1, duration: 160, useNativeDriver: true }),
               Animated.timing(labelOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
-              Animated.stagger(130, [
-                Animated.spring(c0, { toValue: 1, speed: 14, bounciness: 7, useNativeDriver: true }),
-                Animated.spring(c1, { toValue: 1, speed: 14, bounciness: 7, useNativeDriver: true }),
-                Animated.spring(c2, { toValue: 1, speed: 14, bounciness: 7, useNativeDriver: true }),
-              ]),
+              Animated.stagger(
+                130,
+                dealCount === 2
+                  ? [
+                      Animated.spring(c0, { toValue: 1, speed: 14, bounciness: 7, useNativeDriver: true }),
+                      Animated.spring(c1, { toValue: 1, speed: 14, bounciness: 7, useNativeDriver: true }),
+                    ]
+                  : [
+                      Animated.spring(c0, { toValue: 1, speed: 14, bounciness: 7, useNativeDriver: true }),
+                      Animated.spring(c1, { toValue: 1, speed: 14, bounciness: 7, useNativeDriver: true }),
+                      Animated.spring(c2, { toValue: 1, speed: 14, bounciness: 7, useNativeDriver: true }),
+                    ]
+              ),
             ]),
             Animated.delay(580),
             Animated.timing(bgOpacity, { toValue: 0, duration: 260, useNativeDriver: true }),
@@ -163,7 +174,9 @@ export function CardPhaseAnimation({
           </Text>
           <Text style={styles.subtitle}>
             {event.type === 'deal'
-              ? 'Dealing 3 cards to your hand...'
+              ? (event.cardCount || (isGhostDeck ? 2 : 3)) === 2
+                ? 'Dealing 2 Ghost cards to your hand...'
+                : 'Dealing 3 cards to your hand...'
               : event.type === 'pass'
                 ? event.fromName
                   ? event.targetName
@@ -178,11 +191,17 @@ export function CardPhaseAnimation({
 
         {event.type === 'deal' && (
           <View style={styles.dealRow}>
-            {[
-              { anim: c0, rot: '-12deg', xOffset: -78, yOffset: 10 },
-              { anim: c1, rot: '0deg', xOffset: 0, yOffset: -8 },
-              { anim: c2, rot: '12deg', xOffset: 78, yOffset: 10 },
-            ].map((cfg, i) => (
+            {((event.cardCount || (isGhostDeck ? 2 : 3)) === 2
+              ? [
+                  { anim: c0, rot: '-9deg', xOffset: -50, yOffset: 4 },
+                  { anim: c1, rot: '9deg', xOffset: 50, yOffset: 4 },
+                ]
+              : [
+                  { anim: c0, rot: '-12deg', xOffset: -78, yOffset: 10 },
+                  { anim: c1, rot: '0deg', xOffset: 0, yOffset: -8 },
+                  { anim: c2, rot: '12deg', xOffset: 78, yOffset: 10 },
+                ]
+            ).map((cfg, i) => (
               <Animated.View
                 key={`deal_${i}`}
                 style={[
