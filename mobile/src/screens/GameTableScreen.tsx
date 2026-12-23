@@ -1083,23 +1083,28 @@ export function GameTableScreen({
                     );
                   })}
                 </ScrollView>
-                <Pressable
-                  disabled={!allAssigned}
-                  onPress={() => {
-                    playCardFlick();
-                    const assigns = pt.chosenCards.map((c) => ({
-                      cardUid: c.uid,
-                      targetId: possessedTargetPick[c.uid],
-                    }));
-                    onSubmitPlayCards(assigns, pt.id);
-                    setPossessedTargetPick({});
-                  }}
-                  style={[styles.actionBtn, !allAssigned && { opacity: 0.42 }]}
-                >
-                  <Text style={styles.actionBtnText}>
-                    SUBMIT {pt.name.toUpperCase()}’S PLAY
-                  </Text>
-                </Pressable>
+                <View style={styles.modalActions}>
+                  <Pressable
+                    disabled={!allAssigned}
+                    onPress={() => {
+                      playCardFlick();
+                      const assigns = pt.chosenCards.map((c) => ({
+                        cardUid: c.uid,
+                        targetId: possessedTargetPick[c.uid],
+                      }));
+                      onSubmitPlayCards(assigns, pt.id);
+                      setPossessedTargetPick({});
+                    }}
+                    style={[styles.actionBtn, !allAssigned && { opacity: 0.42 }]}
+                  >
+                    <Text style={styles.actionBtnText}>
+                      SUBMIT {pt.name.toUpperCase()}’S PLAY
+                    </Text>
+                  </Pressable>
+                  <Pressable onPress={() => openInspector(null)} style={styles.secondaryBtn}>
+                    <Text style={styles.secondaryBtnText}>👁 INSPECT TABLE</Text>
+                  </Pressable>
+                </View>
               </View>
             );
           })()}

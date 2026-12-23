@@ -10,7 +10,7 @@ export const HUMAN_LETHAL_WOUNDS = 3;
 export const HUNTER_LETHAL_WOUNDS = 4;
 export const VAMPIRE_STAKE_WOUNDS = 3;
 export const TURNED_HUNTER_STAKE_WOUNDS = 4;
-export const REVENANT_FINAL_WOUNDS = 5;
+export const REVENANT_FINAL_WOUNDS = 3;
 
 export const CARD_DEFS = {
   bait: {

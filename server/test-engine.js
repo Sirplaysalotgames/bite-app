@@ -803,16 +803,16 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(rr.daylightActive, false, 'Eclipse completely prevented Daylight');
   assert.equal(rev.wounds, 0, 'Eclipse prevented Revenant Daylight wound');
 
-  // Unblocked Daylight by Remains holder wounds Revenant (5 wounds kills Revenant for good!)
+  // Unblocked Daylight by Remains holder wounds Revenant (3 wounds kills Revenant for good!)
   // Re-ensure hum holds Remains (Eclipse's beginSelectionPick1 may have randomly drawn Reburial!)
   for (const pl of rr.players) pl.keepUp = pl.keepUp.filter((c) => c.cardId !== 'remains');
   hum.keepUp.push({ uid: 'rem_test2', cardId: 'remains' });
-  rev.wounds = 4;
+  rev.wounds = 2;
   hum.keepDown = [{ uid: 'dl2', cardId: 'daylight' }];
   rev.keepDown = [];
   rr.phase = 'daylight_window';
   gmRev.playDaylight(rr.code, hum.id);
-  assert.equal(rev.alive, false, '5th Daylight wound kills Revenant for good!');
+  assert.equal(rev.alive, false, '3rd Daylight wound kills Revenant for good!');
   assert.equal(rev.revenantFinalDead, true);
   assert.ok(rr.roundRevenantDamagedNotices.length >= 1, 'Revenant Daylight damage announced to all players');
   assert.equal(rr.roundRevenantDamagedNotices[rr.roundRevenantDamagedNotices.length - 1].finalDeath, true);

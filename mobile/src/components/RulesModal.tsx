@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Image,
   Modal,
@@ -19,9 +19,19 @@ interface RulesModalProps {
   onClose: () => void;
 }
 
+type CodexTab = 'base' | 'revenant' | 'ghost';
+
 export function RulesModal({ visible, onClose }: RulesModalProps) {
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 16) + 14;
+  const [tab, setTab] = useState<CodexTab>('base');
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  const switchTab = (next: CodexTab) => {
+    setTab(next);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
@@ -29,14 +39,53 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
           <View style={styles.header}>
             <View>
               <Text style={styles.title}>CODEX OF BITE</Text>
-              <Text style={styles.subtitle}>27 Unique Cards • 105-Card Deck • 3–10 Players</Text>
+              <Text style={styles.subtitle}>
+                {tab === 'base'
+                  ? '27 Unique Cards • 105-Card Deck • 3–10 Players'
+                  : tab === 'revenant'
+                    ? 'Optional Expansion • 47-Card Revenant Deck'
+                    : 'Optional Expansion • 35-Card Ghost Deck'}
+              </Text>
             </View>
             <Pressable onPress={onClose} style={styles.closeBtn}>
               <Text style={styles.closeText}>✕</Text>
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          <View style={styles.tabBar}>
+            <Pressable
+              onPress={() => switchTab('base')}
+              style={[styles.tabBtn, tab === 'base' && styles.tabBtnBaseActive]}
+            >
+              <Text style={[styles.tabText, tab === 'base' && styles.tabTextActive]}>
+                BASE GAME
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => switchTab('revenant')}
+              style={[styles.tabBtn, tab === 'revenant' && styles.tabBtnRevActive]}
+            >
+              <Text style={[styles.tabText, tab === 'revenant' && { color: '#7CE2A0' }]}>
+                REVENANT
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => switchTab('ghost')}
+              style={[styles.tabBtn, tab === 'ghost' && styles.tabBtnGhostActive]}
+            >
+              <Text style={[styles.tabText, tab === 'ghost' && { color: '#FFFFFF' }]}>
+                GHOST
+              </Text>
+            </Pressable>
+          </View>
+
+          <ScrollView
+            ref={scrollRef}
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {tab === 'base' && (
+              <>
             <View style={styles.howBox}>
               <Text style={styles.sectionLabel}>3 PHASES EVERY ROUND</Text>
               <Text style={styles.howBody}>
@@ -81,7 +130,7 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
             })}
 
             <Text style={[styles.sectionLabel, { marginTop: 8 }]}>SECRET ROLES</Text>
-            {(['vampire', 'hunter', 'human', 'revenant'] as const).map((rId) => {
+            {(['vampire', 'hunter', 'human'] as const).map((rId) => {
               const r = ROLE_DEFS[rId];
               return (
                 <View
@@ -107,14 +156,49 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
               );
             })}
 
-            <Text style={[styles.sectionLabel, { marginTop: 12 }]}>
+            <Text style={[styles.sectionLabel, { marginTop: 8 }]}>
+              ROLE DISTRIBUTION (3–10 PLAYERS)
+            </Text>
+            <View style={styles.tableBox}>
+              <View style={styles.tableHead}>
+                <Text style={[styles.tCell, styles.tHead]}>Players</Text>
+                <Text style={[styles.tCell, styles.tHead]}>Vampires</Text>
+                <Text style={[styles.tCell, styles.tHead]}>Hunters</Text>
+                <Text style={[styles.tCell, styles.tHead]}>Humans</Text>
+              </View>
+              {ROLE_TABLE.map((row) => (
+                <View key={row.players} style={styles.tableRow}>
+                  <Text style={[styles.tCell, styles.tBold]}>{row.players}</Text>
+                  <Text style={[styles.tCell, { color: '#F06A7E' }]}>{row.dist.vampires}</Text>
+                  <Text style={[styles.tCell, { color: COLORS.goldBright }]}>{row.dist.hunters}</Text>
+                  <Text style={[styles.tCell, { color: '#9EC1DF' }]}>{row.dist.humans}</Text>
+                </View>
+              ))}
+            </View>
+              </>
+            )}
+
+            {tab === 'revenant' && (
+              <>
+            <Text style={styles.sectionLabel}>
               REVENANT EXPANSION (OPTIONAL)
             </Text>
+            <View style={[styles.roleRow, { backgroundColor: ROLE_DEFS.revenant.bg, borderColor: ROLE_DEFS.revenant.accent }]}>
+              {ROLE_DEFS.revenant.image && (
+                <View style={[styles.roleCardWrap, { borderColor: ROLE_DEFS.revenant.accent }]}>
+                  <Image source={ROLE_DEFS.revenant.image} style={styles.roleCardImg} resizeMode="contain" />
+                </View>
+              )}
+              <View style={styles.cardMeta}>
+                <Text style={[styles.roleName, { color: ROLE_DEFS.revenant.accent }]}>{ROLE_DEFS.revenant.name}</Text>
+                <Text style={styles.cardDetail}>{ROLE_DEFS.revenant.goal}</Text>
+              </View>
+            </View>
             <View style={[styles.howBox, { borderColor: 'rgba(63, 168, 101, 0.45)', backgroundColor: 'rgba(26, 68, 42, 0.24)' }]}>
               <Text style={styles.howBody}>
                 • Adds <Text style={styles.gold}>+4 Daylight</Text> cards to the main deck (109 total) and replaces <Text style={styles.gold}>1 Human</Text> with the <Text style={styles.gold}>Revenant</Text>.{'\n'}
                 • <Text style={styles.gold}>Revenant goal:</Text> Die once (3 wounds) to rise, shuffle the <Text style={styles.gold}>Remains</Text> into the main deck, and play from the 47-card Revenant Deck (draw 3, choose 2 to play, discard the 3rd — no passing; regular play rules apply). If the player holding the <Text style={styles.gold}>Remains</Text> dies, the <Text style={styles.gold}>Revenant WINS!</Text>{'\n'}
-                • <Text style={styles.gold}>Killing the Revenant:</Text> Cannot be healed. Can only be wounded by the <Text style={styles.gold}>Remains</Text> holder playing a successful <Text style={styles.gold}>Daylight</Text> card (dies at <Text style={styles.gold}>5 wounds</Text>).
+                • <Text style={styles.gold}>Killing the Revenant:</Text> Cannot be healed. Can only be wounded by the <Text style={styles.gold}>Remains</Text> holder playing a successful <Text style={styles.gold}>Daylight</Text> card (dies at <Text style={styles.gold}>3 wounds</Text>).
               </Text>
             </View>
             {REVENANT_CARD_IDS.map((id) => {
@@ -136,8 +220,12 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
                 </View>
               );
             })}
+              </>
+            )}
 
-            <Text style={[styles.sectionLabel, { marginTop: 12 }]}>
+            {tab === 'ghost' && (
+              <>
+            <Text style={styles.sectionLabel}>
               GHOST EXPANSION (OPTIONAL)
             </Text>
             <View style={[styles.howBox, { borderColor: 'rgba(229, 233, 240, 0.45)', backgroundColor: 'rgba(229, 233, 240, 0.08)' }]}>
@@ -166,26 +254,8 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
                 </View>
               );
             })}
-
-            <Text style={[styles.sectionLabel, { marginTop: 8 }]}>
-              ROLE DISTRIBUTION (3–10 PLAYERS)
-            </Text>
-            <View style={styles.tableBox}>
-              <View style={styles.tableHead}>
-                <Text style={[styles.tCell, styles.tHead]}>Players</Text>
-                <Text style={[styles.tCell, styles.tHead]}>Vampires</Text>
-                <Text style={[styles.tCell, styles.tHead]}>Hunters</Text>
-                <Text style={[styles.tCell, styles.tHead]}>Humans</Text>
-              </View>
-              {ROLE_TABLE.map((row) => (
-                <View key={row.players} style={styles.tableRow}>
-                  <Text style={[styles.tCell, styles.tBold]}>{row.players}</Text>
-                  <Text style={[styles.tCell, { color: '#F06A7E' }]}>{row.dist.vampires}</Text>
-                  <Text style={[styles.tCell, { color: COLORS.goldBright }]}>{row.dist.hunters}</Text>
-                  <Text style={[styles.tCell, { color: '#9EC1DF' }]}>{row.dist.humans}</Text>
-                </View>
-              ))}
-            </View>
+              </>
+            )}
           </ScrollView>
 
           <Pressable onPress={onClose} style={styles.doneBtn}>
@@ -243,6 +313,42 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   closeText: { color: COLORS.parchment, fontSize: 15 },
+  tabBar: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.25)',
+    backgroundColor: 'rgba(10, 4, 8, 0.55)',
+    alignItems: 'center',
+  },
+  tabBtnBaseActive: {
+    borderColor: COLORS.goldBright,
+    backgroundColor: 'rgba(139, 18, 40, 0.42)',
+  },
+  tabBtnRevActive: {
+    borderColor: '#3FA865',
+    backgroundColor: 'rgba(26, 68, 42, 0.48)',
+  },
+  tabBtnGhostActive: {
+    borderColor: '#FFFFFF',
+    backgroundColor: 'rgba(229, 233, 240, 0.22)',
+  },
+  tabText: {
+    fontFamily: FONTS.display,
+    fontSize: 10,
+    letterSpacing: 1.1,
+    color: COLORS.parchmentDim,
+  },
+  tabTextActive: {
+    color: COLORS.goldBright,
+  },
   scrollContent: { paddingVertical: 14, gap: 9 },
   sectionLabel: {
     fontFamily: FONTS.display,

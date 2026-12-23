@@ -30,6 +30,7 @@ import {
   CardPhaseAnimEvent,
   CardPhaseAnimation,
 } from './src/components/CardPhaseAnimation';
+import { IntroSplashOverlay } from './src/components/IntroSplashOverlay';
 
 function MusicToggleButton({ muted, onPress }: { muted: boolean; onPress: () => void }) {
   const insets = useSafeAreaInsets();
@@ -50,6 +51,8 @@ function MusicToggleButton({ muted, onPress }: { muted: boolean; onPress: () => 
 
 export default function App() {
   const [rulesVisible, setRulesVisible] = useState(false);
+  const [introVisible, setIntroVisible] = useState(true);
+  const resultShownRef = useRef<string | null>(null);
 
   const [fontsLoaded] = useFonts({
     Cinzel_400Regular,
@@ -423,6 +426,54 @@ export default function App() {
     setPhaseAnimQueue((q) => q.slice(1));
   }, []);
 
+  const handleFinishIntro = useCallback(() => {
+    setIntroVisible(false);
+  }, []);
+
+  // Show individual "You Win!" / "You Lose!" animation when a game ends
+  useEffect(() => {
+    if (!gs || gs.phase !== 'game_over' || !gs.finalResults) {
+      if (gs && gs.phase !== 'game_over') {
+        resultShownRef.current = null;
+      }
+      return;
+    }
+    const key = `${gs.code}_${gs.finalResults.roundsPlayed}_${gs.finalResults.winner}`;
+    if (resultShownRef.current === key) return;
+    resultShownRef.current = key;
+
+    const me = gs.finalResults.players.find((pl) => pl.id === gs.viewerId);
+    const w = gs.finalResults.winner;
+    const isDraw = w === 'draw';
+    let didWin = false;
+    if (me && !isDraw) {
+      if (w === 'revenant') {
+        didWin = me.role === 'revenant';
+      } else if (w === 'turned_hunter') {
+        didWin = Boolean(me.isTurnedHunter);
+      } else if (w === 'vampires') {
+        // Original Vampires + Humans who died/finished as Turned Vampires win with Vampires!
+        didWin = me.role === 'vampire' || (me.role === 'human' && me.turnedCount > 0);
+      } else if (w === 'town') {
+        // Slain & living Humans/Hunters who were NOT Turned win with Town!
+        didWin = (me.role === 'human' || me.role === 'hunter') && me.turnedCount === 0;
+      }
+    }
+    setEffectQueue((q) => [
+      ...q,
+      {
+        id: `game_result_${Date.now()}`,
+        type: 'game_result',
+        amount: 1,
+        didWin,
+        isDraw,
+        resultTitle: gs.finalResults!.title,
+        resultRole: me?.role,
+        resultWasTurned: Boolean(me && me.turnedCount > 0),
+      },
+    ]);
+  }, [gs]);
+
   if (!fontsLoaded || !client.hydrated) {
     return (
       <View style={styles.loading}>
@@ -508,6 +559,8 @@ export default function App() {
       />
 
       <RulesModal visible={rulesVisible} onClose={() => setRulesVisible(false)} />
+
+      <IntroSplashOverlay visible={introVisible} onFinished={handleFinishIntro} />
     </SafeAreaProvider>
   );
 }

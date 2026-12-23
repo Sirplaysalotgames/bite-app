@@ -28,7 +28,8 @@ export type StatusEffectType =
   | 'revenant_risen'
   | 'revenant_damaged'
   | 'remains_found'
-  | 'ghost_revived';
+  | 'ghost_revived'
+  | 'game_result';
 
 export interface StatusEffectEvent {
   id: string;
@@ -43,6 +44,11 @@ export interface StatusEffectEvent {
   revenantMaxWounds?: number;
   revenantFinalDeath?: boolean;
   revenantAttackerName?: string;
+  didWin?: boolean;
+  isDraw?: boolean;
+  resultTitle?: string;
+  resultRole?: Role;
+  resultWasTurned?: boolean;
   isTurnedHunter?: boolean;
   isCuredOriginal?: boolean;
   curedName?: string;
@@ -70,7 +76,9 @@ interface StatusEffectOverlayProps {
 
 function triggerHaptic(type: StatusEffectType) {
   if (Platform.OS === 'web') return;
-  if (type === 'cards_received') {
+  if (type === 'game_result') {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  } else if (type === 'cards_received') {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   } else if (type === 'wound') {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
@@ -257,9 +265,16 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
   const isRevDamaged = event.type === 'revenant_damaged';
   const isRemainsFound = event.type === 'remains_found';
   const isGhostRevived = event.type === 'ghost_revived';
+  const isGameResult = event.type === 'game_result';
   const isHolyWater = isRevealed && Boolean(event.holyWaterReveal);
 
-  const bgColor = isGhostRevived
+  const bgColor = isGameResult
+    ? event.didWin
+      ? 'rgba(20, 14, 4, 0.96)'
+      : event.isDraw
+        ? 'rgba(18, 10, 16, 0.96)'
+        : 'rgba(16, 4, 8, 0.96)'
+    : isGhostRevived
     ? 'rgba(18, 22, 28, 0.94)'
     : isRevDamaged
       ? event.revenantFinalDeath
@@ -299,7 +314,13 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       : revealedRoleDef?.image
     : undefined;
 
-  const flashColor = isGhostRevived
+  const flashColor = isGameResult
+    ? event.didWin
+      ? '#F0CF6B'
+      : event.isDraw
+        ? '#9B8FA3'
+        : '#8B1228'
+    : isGhostRevived
     ? '#E5E9F0'
     : isRevDamaged
       ? event.revenantFinalDeath
@@ -324,7 +345,13 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
               : isBite
                 ? '#9E0E2A'
                 : '#CC1429';
-  const ringColor = isGhostRevived
+  const ringColor = isGameResult
+    ? event.didWin
+      ? '#FFE28A'
+      : event.isDraw
+        ? '#D8DDE6'
+        : '#D1455A'
+    : isGhostRevived
     ? '#FFFFFF'
     : isRevDamaged
       ? event.revenantFinalDeath
@@ -350,7 +377,13 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                 ? '#E0344E'
                 : '#F2E6D0';
 
-  const title = isGhostRevived
+  const title = isGameResult
+    ? event.isDraw
+      ? 'BLOOD DRAW!'
+      : event.didWin
+        ? 'YOU WIN!'
+        : 'YOU LOSE!'
+    : isGhostRevived
     ? 'GHOST REVIVED!'
     : isRevDamaged
       ? event.revenantFinalDeath
@@ -402,7 +435,9 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       ? 'Turned Vampire'
       : slainRoleDef?.name || 'Unknown';
 
-  const subtitle = isGhostRevived
+  const subtitle = isGameResult
+    ? event.resultTitle || (event.didWin ? 'Victory is yours!' : 'The night claimed your side.')
+    : isGhostRevived
     ? `${event.actorCrest || ''} ${event.actorName || 'A Ghost'} was revived by ${event.curedName || 'a Blood Ritual'} with no wounds, bites, or cards!`
     : isRevDamaged
       ? event.revenantFinalDeath
@@ -551,7 +586,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
             )}
             {isWound && <WoundTokenIcon size={156} />}
             {isBite && <BiteTokenIcon size={156} />}
-            {(isTurned || isHeal || isCure || isSlain || isRevealed || isRevRisen || isRevDamaged || isRemainsFound || isGhostRevived) && (
+            {(isTurned || isHeal || isCure || isSlain || isRevealed || isRevRisen || isRevDamaged || isRemainsFound || isGhostRevived || isGameResult) && (
               <View style={styles.cardVisualRow}>
                 {isRevDamaged && CARD_DEFS.daylight.fullCardImage && (
                   <View style={[styles.hwBadgeCard, { borderColor: '#F0CF6B' }]}>
@@ -580,12 +615,19 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                     isRevealed && { borderColor: COLORS.goldBright },
                     (isRevRisen || isRemainsFound) && { borderColor: '#7CE2A0' },
                     isGhostRevived && { borderColor: '#FFFFFF', backgroundColor: '#FFFFFF' },
+                    isGameResult && { borderColor: event.didWin ? '#FFE28A' : '#D1455A', width: 170, height: 232 },
                     isHolyWater && { borderColor: '#9ED5FF', width: 158, height: 215 },
                   ]}
                 >
                   <Image
                     source={
-                      isGhostRevived
+                      isGameResult
+                        ? event.resultWasTurned && event.resultRole === 'human'
+                          ? CARD_DEFS.turned.fullCardImage
+                          : event.resultRole && ROLE_DEFS[event.resultRole]?.image
+                            ? ROLE_DEFS[event.resultRole].image
+                            : CARD_DEFS.turned.fullCardImage
+                        : isGhostRevived
                         ? CARD_DEFS.blood_ritual.fullCardImage
                         : isRevRisen || isRevDamaged
                         ? ROLE_DEFS.revenant.image
@@ -619,6 +661,11 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                 isCure && styles.titleCure,
                 isSlain && styles.titleSlain,
                 isRevealed && styles.titleTurned,
+                isGameResult && {
+                  fontSize: 40,
+                  letterSpacing: 3,
+                  color: event.didWin ? '#FFE28A' : event.isDraw ? '#E5E9F0' : '#FF6B80',
+                },
                 isHolyWater && styles.titleHolyWater,
               ]}
             >

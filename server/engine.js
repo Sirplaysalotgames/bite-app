@@ -836,14 +836,14 @@ export class GameManager {
           crest: rev.crest,
           attackerName: p.name,
           wounds: rev.wounds,
-          maxWounds: 5,
+          maxWounds: 3,
           finalDeath,
         });
         if (finalDeath) {
           rev.alive = false;
           rev.revenantFinalDead = true;
           room.roundEvents.push(
-            `☀️ ${p.name}'s Daylight struck ${rev.name} (5 wounds) — THE REVENANT IS LAID TO REST FOR GOOD!`
+            `☀️ ${p.name}'s Daylight struck ${rev.name} (3 wounds) — THE REVENANT IS LAID TO REST FOR GOOD!`
           );
           const outcome = checkWinCondition(room.players, { revenantWon: Boolean(room.revenantWon) });
           if (outcome) {
@@ -871,7 +871,7 @@ export class GameManager {
           }
         } else {
           room.roundEvents.push(
-            `☀️ ${p.name}'s Daylight burned the Revenant (${rev.name}: ${rev.wounds}/5 wounds)!`
+            `☀️ ${p.name}'s Daylight burned the Revenant (${rev.name}: ${rev.wounds}/3 wounds)!`
           );
         }
       }
