@@ -85,6 +85,7 @@ export default function App() {
     holyWaterKeys: string[];
     curedKeys: string[];
     revRisenKeys: string[];
+    revDamagedKeys: string[];
     remainsKeys: string[];
     ghostRevivedKeys: string[];
   } | null>(null);
@@ -103,6 +104,7 @@ export default function App() {
     const hwReveals = gs.roundHolyWaterReveals || [];
     const curedNotices = gs.roundCuredNotices || [];
     const revRisenNotices = gs.roundRevenantRisenNotices || [];
+    const revDamagedNotices = gs.roundRevenantDamagedNotices || [];
     const remainsNotices = gs.roundRemainsFoundNotices || [];
     const ghostRevivedNotices = gs.roundGhostRevivedNotices || [];
     const prev = prevStatusRef.current;
@@ -293,6 +295,21 @@ export default function App() {
           actorCrest: rr.crest,
         });
       }
+      for (const rd of revDamagedNotices) {
+        const key = `${gs.round}_${rd.playerId}_${rd.wounds}`;
+        if (prev.revDamagedKeys.includes(key)) continue;
+        nextEvents.push({
+          id: `rev_dmg_${stamp}_${rd.playerId}_${rd.wounds}`,
+          type: 'revenant_damaged',
+          amount: 1,
+          actorName: rd.playerName,
+          actorCrest: rd.crest,
+          revenantAttackerName: rd.attackerName,
+          revenantWounds: rd.wounds,
+          revenantMaxWounds: rd.maxWounds,
+          revenantFinalDeath: rd.finalDeath,
+        });
+      }
       for (const rem of remainsNotices) {
         const key = `${gs.round}_${rem.playerId}`;
         if (prev.remainsKeys.includes(key)) continue;
@@ -392,6 +409,7 @@ export default function App() {
         (cn) => `${gs.round}_${cn.playerId}_${cn.nullifiedTurned ? 'null' : 'cure'}`
       ),
       revRisenKeys: revRisenNotices.map((rr) => `${gs.round}_${rr.playerId}`),
+      revDamagedKeys: revDamagedNotices.map((rd) => `${gs.round}_${rd.playerId}_${rd.wounds}`),
       remainsKeys: remainsNotices.map((rem) => `${gs.round}_${rem.playerId}`),
       ghostRevivedKeys: ghostRevivedNotices.map((gr) => `${gs.round}_${gr.playerId}`),
     };

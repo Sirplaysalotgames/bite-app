@@ -149,6 +149,7 @@ export class GameManager {
       roundHolyWaterReveals: [],
       roundCuredNotices: [],
       roundRevenantRisenNotices: [],
+      roundRevenantDamagedNotices: [],
       roundRemainsFoundNotices: [],
       roundTruthReveals: [],
       roundGhostRevivedNotices: [],
@@ -664,6 +665,7 @@ export class GameManager {
     room.roundHolyWaterReveals = [];
     room.roundCuredNotices = [];
     room.roundRevenantRisenNotices = [];
+    room.roundRevenantDamagedNotices = [];
     room.roundRemainsFoundNotices = [];
     room.roundTruthReveals = [];
     room.roundGhostRevivedNotices = [];
@@ -828,6 +830,15 @@ export class GameManager {
       const rev = room.players.find((pl) => isRisenRevenant(pl) && pl.alive);
       if (rev) {
         const finalDeath = applyRevenantDaylightWound(rev);
+        room.roundRevenantDamagedNotices.push({
+          playerId: rev.id,
+          playerName: rev.name,
+          crest: rev.crest,
+          attackerName: p.name,
+          wounds: rev.wounds,
+          maxWounds: 5,
+          finalDeath,
+        });
         if (finalDeath) {
           rev.alive = false;
           rev.revenantFinalDead = true;
@@ -2972,6 +2983,7 @@ export class GameManager {
       roundHolyWaterReveals: room.roundHolyWaterReveals || [],
       roundCuredNotices: room.roundCuredNotices || [],
       roundRevenantRisenNotices: room.roundRevenantRisenNotices || [],
+      roundRevenantDamagedNotices: room.roundRevenantDamagedNotices || [],
       roundRemainsFoundNotices: room.roundRemainsFoundNotices || [],
       roundTruthReveals: room.roundTruthReveals || [],
       roundGhostRevivedNotices: room.roundGhostRevivedNotices || [],
@@ -3029,7 +3041,7 @@ export class GameManager {
       myRoundCardsReceived: viewer ? [...(viewer.roundCardsReceived || [])] : [],
       myRoundCardItemsReceived: viewer ? [...(viewer.roundCardItemsReceived || [])] : [],
       roundCardsResolved: Boolean(
-        room.resolutionStage !== null ||
+        (room.resolutionStage !== null && room.resolutionStage !== 'seeing_things') ||
           room.phase === 'round_end' ||
           room.phase === 'game_over'
       ),

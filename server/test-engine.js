@@ -814,6 +814,8 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   gmRev.playDaylight(rr.code, hum.id);
   assert.equal(rev.alive, false, '5th Daylight wound kills Revenant for good!');
   assert.equal(rev.revenantFinalDead, true);
+  assert.ok(rr.roundRevenantDamagedNotices.length >= 1, 'Revenant Daylight damage announced to all players');
+  assert.equal(rr.roundRevenantDamagedNotices[rr.roundRevenantDamagedNotices.length - 1].finalDeath, true);
   assert.equal(rr.phase, 'select_pick1', 'Game continues normally after Revenant final death');
 
   // Revenant WIN condition: Remains holder dies while Revenant is risen!
@@ -1090,11 +1092,29 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   ];
   gmG.beginResolutionPipeline(rg);
   assert.equal(rg.resolutionStage, 'seeing_things', 'Seeing Things runs before everything else');
+  assert.equal(
+    gmG.getPlayerView(rg, hun.id).roundCardsResolved,
+    false,
+    'Cards Received overlay waits until Seeing Things finishes swapping cards'
+  );
   const stPrompt = rg.pendingPrompts.find((pr) => pr.type === 'choose_seeing_things_target' && pr.playerId === hun.id);
   assert.ok(stPrompt, 'Seeing Things prompt created');
   gmG.submitPromptChoice(rg.code, hun.id, stPrompt.id, { targetId: vamp.id });
   assert.equal(vamp.wounds, vampWoundsBefore + 1, 'Wound swapped to vamp by Seeing Things');
   assert.equal(hun.wounds, Math.max(0, hunWoundsBefore - 1), 'Heal swapped to hun by Seeing Things');
+  assert.equal(
+    gmG.getPlayerView(rg, hun.id).roundCardsResolved,
+    true,
+    'Cards Received overlay unlocks after Seeing Things finishes swapping'
+  );
+  assert.ok(
+    gmG.getPlayerView(rg, hun.id).myRoundCardsReceived.includes('heal'),
+    'Swapped-in Heal appears in affected player Cards Received list'
+  );
+  assert.ok(
+    gmG.getPlayerView(rg, vamp.id).myRoundCardsReceived.includes('wound'),
+    'Swapped-in Wound appears in other affected player Cards Received list'
+  );
 
   // Ghost cards played on a risen Revenant are accepted but have NO effect!
   rev.revenantRisen = true; rev.revenantFinalDead = false; rev.alive = true;

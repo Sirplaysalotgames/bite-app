@@ -245,6 +245,16 @@ export interface RemainsFoundNotice {
   crest: string;
 }
 
+export interface RevenantDamagedNotice {
+  playerId: string;
+  playerName: string;
+  crest: string;
+  attackerName: string;
+  wounds: number;
+  maxWounds: number;
+  finalDeath: boolean;
+}
+
 export interface TruthRevealNotice {
   playerId: string;
   playerName: string;
@@ -284,6 +294,7 @@ export interface GameStateView {
   roundHolyWaterReveals: HolyWaterRevealNotice[];
   roundCuredNotices: CuredNotice[];
   roundRevenantRisenNotices?: RevenantRisenNotice[];
+  roundRevenantDamagedNotices?: RevenantDamagedNotice[];
   roundRemainsFoundNotices?: RemainsFoundNotice[];
   roundTruthReveals?: TruthRevealNotice[];
   roundGhostRevivedNotices?: GhostRevivedNotice[];

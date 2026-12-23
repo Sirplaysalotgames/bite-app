@@ -26,6 +26,7 @@ export type StatusEffectType =
   | 'slain'
   | 'role_revealed'
   | 'revenant_risen'
+  | 'revenant_damaged'
   | 'remains_found'
   | 'ghost_revived';
 
@@ -38,6 +39,10 @@ export interface StatusEffectEvent {
   roundNumber?: number;
   actorName?: string;
   actorCrest?: string;
+  revenantWounds?: number;
+  revenantMaxWounds?: number;
+  revenantFinalDeath?: boolean;
+  revenantAttackerName?: string;
   isTurnedHunter?: boolean;
   isCuredOriginal?: boolean;
   curedName?: string;
@@ -129,7 +134,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
     ringOpacity.setValue(0.85);
 
     triggerHaptic(event.type);
-    if (event.type === 'slain') {
+    if (event.type === 'slain' || (event.type === 'revenant_damaged' && event.revenantFinalDeath)) {
       playBellToll();
     } else if (event.type === 'cards_received') {
       playCardFlick();
@@ -249,12 +254,17 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
   const isSlain = event.type === 'slain';
   const isRevealed = event.type === 'role_revealed';
   const isRevRisen = event.type === 'revenant_risen';
+  const isRevDamaged = event.type === 'revenant_damaged';
   const isRemainsFound = event.type === 'remains_found';
   const isGhostRevived = event.type === 'ghost_revived';
   const isHolyWater = isRevealed && Boolean(event.holyWaterReveal);
 
   const bgColor = isGhostRevived
     ? 'rgba(18, 22, 28, 0.94)'
+    : isRevDamaged
+      ? event.revenantFinalDeath
+        ? 'rgba(20, 4, 8, 0.95)'
+        : 'rgba(24, 18, 6, 0.94)'
     : isRevRisen || isRemainsFound
     ? 'rgba(8, 22, 14, 0.94)'
     : isReceived
@@ -291,6 +301,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
 
   const flashColor = isGhostRevived
     ? '#E5E9F0'
+    : isRevDamaged
+      ? event.revenantFinalDeath
+        ? '#CC1429'
+        : '#F0CF6B'
     : isRevRisen || isRemainsFound
     ? '#3FA865'
     : isReceived
@@ -312,6 +326,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                 : '#CC1429';
   const ringColor = isGhostRevived
     ? '#FFFFFF'
+    : isRevDamaged
+      ? event.revenantFinalDeath
+        ? '#FF6B80'
+        : '#F5D97D'
     : isRevRisen || isRemainsFound
     ? '#7CE2A0'
     : isReceived
@@ -334,6 +352,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
 
   const title = isGhostRevived
     ? 'GHOST REVIVED!'
+    : isRevDamaged
+      ? event.revenantFinalDeath
+        ? 'REVENANT LAID TO REST!'
+        : 'REVENANT WOUNDED!'
     : isRevRisen
     ? 'REVENANT RISEN!'
     : isRemainsFound
@@ -382,6 +404,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
 
   const subtitle = isGhostRevived
     ? `${event.actorCrest || ''} ${event.actorName || 'A Ghost'} was revived by ${event.curedName || 'a Blood Ritual'} with no wounds, bites, or cards!`
+    : isRevDamaged
+      ? event.revenantFinalDeath
+        ? `${event.revenantAttackerName || 'Daylight'} struck ${event.actorCrest || ''} ${event.actorName || 'the Revenant'} (${event.revenantWounds || 5}/${event.revenantMaxWounds || 5} wounds) — defeated for good!`
+        : `${event.revenantAttackerName || 'Daylight'} burned ${event.actorCrest || ''} ${event.actorName || 'the Revenant'} (${event.revenantWounds || 1}/${event.revenantMaxWounds || 5} wounds)!`
     : isRevRisen
     ? `${event.actorCrest || ''} ${event.actorName || 'A player'} rose from the grave as THE REVENANT! The Remains are now shuffled into the main deck!`
     : isRemainsFound
@@ -525,8 +551,17 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
             )}
             {isWound && <WoundTokenIcon size={156} />}
             {isBite && <BiteTokenIcon size={156} />}
-            {(isTurned || isHeal || isCure || isSlain || isRevealed || isRevRisen || isRemainsFound || isGhostRevived) && (
+            {(isTurned || isHeal || isCure || isSlain || isRevealed || isRevRisen || isRevDamaged || isRemainsFound || isGhostRevived) && (
               <View style={styles.cardVisualRow}>
+                {isRevDamaged && CARD_DEFS.daylight.fullCardImage && (
+                  <View style={[styles.hwBadgeCard, { borderColor: '#F0CF6B' }]}>
+                    <Image
+                      source={CARD_DEFS.daylight.fullCardImage}
+                      style={styles.turnedCardImg}
+                      resizeMode="contain"
+                    />
+                  </View>
+                )}
                 {isHolyWater && CARD_DEFS.holy_water.fullCardImage && (
                   <View style={styles.hwBadgeCard}>
                     <Image
@@ -552,7 +587,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                     source={
                       isGhostRevived
                         ? CARD_DEFS.blood_ritual.fullCardImage
-                        : isRevRisen
+                        : isRevRisen || isRevDamaged
                         ? ROLE_DEFS.revenant.image
                         : isRemainsFound
                           ? CARD_DEFS.remains.fullCardImage
