@@ -136,6 +136,7 @@ export default function App() {
         prev.phase === 'select_pick1' &&
         gs.phase === 'select_pick2' &&
         !gs.myIsRisenRevenant &&
+        !gs.myIsZombie &&
         !gs.myIsGhost
       ) {
         const livingPlayers = gs.players.filter((p) => p.alive);

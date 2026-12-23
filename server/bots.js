@@ -50,20 +50,42 @@ export function chooseBotDraftPick(bot) {
 }
 
 /**
+ * Returns the Set of living teammate player IDs this bot legitimately knows about
+ * (never peeks at hidden roles of other players).
+ */
+export function getBotKnownAllyIds(bot, room) {
+  const ids = new Set();
+  const myTeam = getTeamNow(bot);
+  for (const p of room.players) {
+    if (!p.alive || p.id === bot.id) continue;
+    if (myTeam === 'vampires' && bot.knowsTeammates) {
+      if (Array.isArray(bot.knownAllyIds) && bot.knownAllyIds.length > 0) {
+        if (bot.knownAllyIds.includes(p.id)) ids.add(p.id);
+      } else if (getTeamNow(p) === 'vampires') {
+        ids.add(p.id);
+      }
+    } else if (bot.isZombie) {
+      if (p.isZombie) ids.add(p.id);
+      if (bot.knownNecromancerId && p.id === bot.knownNecromancerId) ids.add(p.id);
+      if (p.roleRevealed && p.role === 'necromancer') ids.add(p.id);
+    } else if (bot.role === 'necromancer') {
+      if (p.isZombie) ids.add(p.id);
+    }
+  }
+  return ids;
+}
+
+/**
  * Assigns targets to the bot's 1–2 chosen cards for Play Phase.
  * Rulebook: "You may only play 1 card on any player, including yourself."
+ * Bots never prioritize harming their known teammates (e.g., Zombies never kill the Necromancer).
  */
 export function chooseBotPlayAssignments(bot, room) {
   const living = room.players.filter((p) => p.alive);
   const chosen = [...bot.chosenCards];
   if (!chosen.length || !living.length) return [];
 
-  const myTeam = getTeamNow(bot);
-  const allies = living.filter((p) => {
-    if (p.id === bot.id) return false;
-    return myTeam === 'vampires' && bot.knowsTeammates && getTeamNow(p) === 'vampires';
-  });
-  const allyIds = new Set(allies.map((a) => a.id));
+  const allyIds = getBotKnownAllyIds(bot, room);
   const usedTargetIds = new Set();
   const assignments = [];
 
@@ -79,6 +101,7 @@ export function chooseBotPlayAssignments(bot, room) {
     if (available.length === 0) break;
 
     const enemies = available.filter((p) => p.id !== bot.id && !allyIds.has(p.id));
+    const availableAllies = available.filter((p) => allyIds.has(p.id));
     const isHelpful =
       card.cardId === 'heal' ||
       card.cardId === 'regenerate' ||
@@ -93,17 +116,25 @@ export function chooseBotPlayAssignments(bot, room) {
       card.cardId === 'feed' ||
       card.cardId === 'bait' ||
       card.cardId === 'mob' ||
-      card.cardId === 'peace';
+      card.cardId === 'peace' ||
+      card.cardId === 'protect';
 
     let target;
     if (isHelpful && available.some((p) => p.id === bot.id)) {
       target = bot;
-    } else if (isHelpful && allies.length > 0 && available.some((p) => allyIds.has(p.id))) {
-      target = pickRandom(available.filter((p) => allyIds.has(p.id)));
+    } else if (isHelpful && availableAllies.length > 0) {
+      target = pickRandom(availableAllies);
     } else if (enemies.length > 0) {
       const bittenEnemy =
         card.cardId === 'turned' ? enemies.find((p) => p.biteTokens > 0) : null;
-      target = bittenEnemy || pickRandom(enemies);
+      const nonZombieEnemy =
+        card.cardId === 'sigil' || card.cardId === 'infect'
+          ? enemies.find((p) => !p.isZombie)
+          : null;
+      target = bittenEnemy || nonZombieEnemy || pickRandom(enemies);
+    } else if (!isHelpful && def.allowSelf && available.some((p) => p.id === bot.id)) {
+      // Last resort before harming a known teammate (e.g., Necromancer): take it on self if allowed
+      target = bot;
     } else {
       target = pickRandom(available);
     }
@@ -118,6 +149,8 @@ export function chooseBotPlayAssignments(bot, room) {
 export function chooseBotPromptAnswer(prompt, player, room) {
   const living = room.players.filter((p) => p.alive);
   const others = living.filter((p) => p.id !== player.id);
+  const allyIds = getBotKnownAllyIds(player, room);
+  const enemyOthers = others.filter((p) => !allyIds.has(p.id));
 
   if (prompt.type === 'choose_eclipse') {
     // Revenant blocks Daylight when holding Eclipse (especially if Remains holder played it!)
@@ -125,17 +158,28 @@ export function chooseBotPromptAnswer(prompt, player, room) {
   }
 
   if (prompt.type === 'choose_blood_lust_target') {
-    return others[0] ? { targetId: others[0].id } : { skip: true };
+    const pool = enemyOthers.length ? enemyOthers : others;
+    return pool[0] ? { targetId: pickRandom(pool).id } : { skip: true };
   }
 
   if (prompt.type === 'choose_rage_targets') {
-    const first = others[0] || player;
-    const second = living.find((p) => p.id !== first.id) || first;
+    const firstPool = enemyOthers.length ? enemyOthers : others;
+    const first = (firstPool.length ? pickRandom(firstPool) : player);
+    const secondEnemies = enemyOthers.filter((p) => p.id !== first.id);
+    const secondFallback = living.filter((p) => p.id !== first.id && !allyIds.has(p.id));
+    const secondAny = living.filter((p) => p.id !== first.id);
+    const secondPool = secondEnemies.length
+      ? secondEnemies
+      : secondFallback.length
+        ? secondFallback
+        : secondAny;
+    const second = (secondPool.length ? pickRandom(secondPool) : first);
     return { targetIds: [first.id, second.id] };
   }
 
   if (prompt.type === 'choose_horror_target') {
-    const target = others[0] || player;
+    const pool = enemyOthers.length ? enemyOthers : others;
+    const target = (pool.length ? pickRandom(pool) : player);
     return { targetId: target.id };
   }
 
@@ -147,7 +191,8 @@ export function chooseBotPromptAnswer(prompt, player, room) {
   }
 
   if (prompt.type === 'choose_seeing_things_target') {
-    return others[0] ? { targetId: others[0].id } : { skip: true };
+    const pool = enemyOthers.length ? enemyOthers : others;
+    return pool[0] ? { targetId: pickRandom(pool).id } : { skip: true };
   }
 
   if (prompt.type === 'choose_fright_discard') {
@@ -157,20 +202,17 @@ export function chooseBotPromptAnswer(prompt, player, room) {
 
   if (prompt.type === 'choose_protect_target') {
     const opts = prompt.options || [];
-    return opts[0] ? { targetId: opts[0].uid } : { skip: true };
+    const allyOpt = opts.find((o) => allyIds.has(o.uid));
+    return allyOpt ? { targetId: allyOpt.uid } : opts[0] ? { targetId: opts[0].uid } : { skip: true };
   }
 
   if (prompt.type === 'choose_feed_save') {
-    const vamp = isVampireNow(player);
-    const pool = others.filter((p) => (vamp ? !isVampireNow(p) : true));
-    const chosen = (pool.length ? pickRandom(pool) : others[0]) || null;
+    const chosen = (enemyOthers.length ? pickRandom(enemyOthers) : others[0]) || null;
     return chosen ? { targetId: chosen.id } : { skip: true };
   }
 
   if (prompt.type === 'choose_revolver_target' || prompt.type === 'choose_crossbow_target') {
-    const vamp = isVampireNow(player);
-    const pool = others.filter((p) => (vamp ? !isVampireNow(p) : true));
-    const chosen = (pool.length ? pickRandom(pool) : others[0]) || player;
+    const chosen = (enemyOthers.length ? pickRandom(enemyOthers) : others[0]) || player;
     return { targetId: chosen.id };
   }
 

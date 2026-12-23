@@ -1593,4 +1593,73 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(rz.roundZombieNotices[0].causeCardUid, 'zmb_sigil_prio', 'Exact Sigil UID preserved for white vs red border');
 }
 
+// 28. AI guests never prioritize harming known teammates (e.g., Zombie never kills Necromancer)
+{
+  const { chooseBotPlayAssignments, chooseBotPromptAnswer } = await import('./bots.js');
+  const gmB = new GameManager(() => {});
+  const { room: rb, playerId: hb } = gmB.createRoom({ hostName: 'Necro', crest: '💀' });
+  gmB.joinRoom({ code: rb.code, name: 'Zmb1', crest: '🧟' });
+  gmB.joinRoom({ code: rb.code, name: 'Zmb2', crest: '🧟' });
+  gmB.joinRoom({ code: rb.code, name: 'Enemy1', crest: '🕯️' });
+  gmB.joinRoom({ code: rb.code, name: 'Enemy2', crest: '🗡️' });
+  assert.ok(gmB.setExpansion(rb.code, hb, { necromancerEnabled: true }).ok);
+  assert.ok(gmB.startGame(rb.code, hb).ok);
+  const [necro, z1, z2, e1, e2] = rb.players;
+  necro.role = 'necromancer'; necro.isZombie = false; necro.alive = true;
+  z1.role = 'human'; z1.isZombie = true; z1.alive = true; z1.knownNecromancerId = necro.id;
+  z2.role = 'human'; z2.isZombie = true; z2.alive = true; z2.knownNecromancerId = necro.id;
+  e1.role = 'human'; e1.isZombie = false; e1.alive = true;
+  e2.role = 'hunter'; e2.isZombie = false; e2.alive = true;
+
+  // Over 50 trials, Zombie bot playing Disintegration + Hunger NEVER targets Necromancer or Zmb2!
+  z1.chosenCards = [
+    { uid: 'zmb_dis_t', cardId: 'disintegration' },
+    { uid: 'zmb_hun_t', cardId: 'hunger' },
+  ];
+  for (let i = 0; i < 50; i++) {
+    const assigns = chooseBotPlayAssignments(z1, rb);
+    for (const a of assigns) {
+      assert.ok(
+        a.targetId !== necro.id && a.targetId !== z2.id,
+        'Zombie bot must never attack Necromancer or fellow Zombie when enemies exist'
+      );
+    }
+  }
+
+  // Necromancer bot playing Wound + Stake NEVER targets Zmb1 or Zmb2!
+  necro.chosenCards = [
+    { uid: 'wnd_nt', cardId: 'wound' },
+    { uid: 'stk_nt', cardId: 'stake' },
+  ];
+  for (let i = 0; i < 50; i++) {
+    const assigns = chooseBotPlayAssignments(necro, rb);
+    for (const a of assigns) {
+      assert.ok(
+        a.targetId !== z1.id && a.targetId !== z2.id,
+        'Necromancer bot must never attack its own Zombies when enemies exist'
+      );
+    }
+  }
+
+  // Revolver/Crossbow/Rage/Protect prompts respect Necromancer/Zombie teammates!
+  for (let i = 0; i < 30; i++) {
+    const revAns = chooseBotPromptAnswer({ type: 'choose_revolver_target' }, z1, rb);
+    assert.ok(revAns.targetId === e1.id || revAns.targetId === e2.id, 'Zombie Revolver avoids allies');
+    const rageAns = chooseBotPromptAnswer({ type: 'choose_rage_targets' }, z1, rb);
+    assert.ok(rageAns.targetIds.every((id) => id === e1.id || id === e2.id), 'Zombie Rage avoids allies');
+  }
+  const protAns = chooseBotPromptAnswer(
+    {
+      type: 'choose_protect_target',
+      options: [
+        { uid: e1.id, cardId: 'protect' },
+        { uid: necro.id, cardId: 'protect' },
+      ],
+    },
+    z1,
+    rb
+  );
+  assert.equal(protAns.targetId, necro.id, 'Zombie Protect prioritizes shielding the Necromancer');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');
