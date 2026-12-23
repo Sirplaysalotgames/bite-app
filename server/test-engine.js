@@ -1152,6 +1152,19 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(p3.possessionPendingFrom, p4.id, 'Ghost can inflict Possession');
   gmK.prepareRound(rk);
   assert.equal(p3.possessedBy, p4.id, 'Ghost controls possessed player next round');
+  const p3ViewPos = gmK.getPlayerView(rk, p3.id).players.find((pl) => pl.id === p3.id);
+  assert.equal(p3ViewPos.keepUpItems?.[0]?.uid, 'ghost_pos_1', 'Inspector exposes exact ghost_ UID for white Possession art');
+
+  // Full Possession control: controller drafts Pick 1 & Pick 2 AND submits play!
+  rk.phase = 'select_pick1';
+  p3.hand = [{ uid: 'pd1', cardId: 'dodge' }, { uid: 'pd2', cardId: 'garlic' }, { uid: 'pd3', cardId: 'wound' }];
+  p3.chosenCards = [];
+  p3.pendingDraftUid = null;
+  assert.ok(gmK.submitDraftPick(rk.code, p3.id, 'pd1').error, 'Possessed player cannot draft their own cards');
+  assert.equal(gmK.getPlayerView(rk, p4.id).possessedTargets[0]?.hand?.length, 3, 'Controller sees possessed hand in draft');
+  assert.equal(gmK.submitDraftPick(rk.code, p4.id, 'pd1', p3.id).ok, true, 'Controller picks Pick 1 for possessed player');
+  p3.pendingDraftUid = null;
+
   rk.phase = 'play_phase';
   p3.chosenCards = [{ uid: 'pc1', cardId: 'dodge' }, { uid: 'pc2', cardId: 'garlic' }];
   assert.ok(

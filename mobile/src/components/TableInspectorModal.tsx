@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CARD_DEFS, ROLE_CARD_BACK_IMAGE, ROLE_DEFS } from '../cards';
+import { CARD_DEFS, getCardImage, ROLE_CARD_BACK_IMAGE, ROLE_DEFS } from '../cards';
 import { COLORS, FONTS } from '../theme';
 import { BiteCardId, GameStateView } from '../types';
 import { GameCard } from './GameCard';
@@ -35,12 +35,14 @@ export function TableInspectorModal({
   const bottomPad = Math.max(insets.bottom, 16) + 14;
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(focusPlayerId);
   const [zoomCardId, setZoomCardId] = useState<BiteCardId | null>(null);
+  const [zoomCardUid, setZoomCardUid] = useState<string | undefined>(undefined);
   const [zoomImage, setZoomImage] = useState<ImageSourcePropType | null>(null);
 
   useEffect(() => {
     if (visible) {
       setSelectedPlayerId(focusPlayerId);
       setZoomCardId(null);
+      setZoomCardUid(undefined);
       setZoomImage(null);
     }
   }, [visible, focusPlayerId]);
@@ -218,18 +220,22 @@ export function TableInspectorModal({
                         showsHorizontalScrollIndicator={false}
                         contentContainerStyle={styles.cardRow}
                       >
-                        {(p.revealedKeepDown || []).map((cid, idx) => (
+                        {(p.revealedKeepDownItems && p.revealedKeepDownItems.length > 0
+                          ? p.revealedKeepDownItems
+                          : (p.revealedKeepDown || []).map((cid, i) => ({ uid: `rev_fb_${i}`, cardId: cid }))
+                        ).map((item, idx) => (
                           <Pressable
-                            key={`rev_kd_${p.id}_${cid}_${idx}`}
+                            key={`rev_kd_${p.id}_${item.uid}_${idx}`}
                             onPress={() => {
                               playCardFlick();
-                              setZoomCardId(cid);
+                              setZoomCardId(item.cardId);
+                              setZoomCardUid(item.uid);
                             }}
                             style={focusedPlayer ? styles.cardItemLarge : styles.cardItem}
                           >
-                            <GameCard cardId={cid} size={cardSize} />
+                            <GameCard cardId={item.cardId} cardUid={item.uid} size={cardSize} />
                             <Text style={styles.revealedCardName} numberOfLines={1}>
-                              {CARD_DEFS[cid]?.name}
+                              {CARD_DEFS[item.cardId]?.name}
                             </Text>
                             <Text style={styles.revealedBadgeText}>REVEALED</Text>
                           </Pressable>
@@ -264,18 +270,22 @@ export function TableInspectorModal({
                         showsHorizontalScrollIndicator={false}
                         contentContainerStyle={styles.cardRow}
                       >
-                        {p.keepUp.map((cid, idx) => (
+                        {(p.keepUpItems && p.keepUpItems.length > 0
+                          ? p.keepUpItems
+                          : p.keepUp.map((cid, i) => ({ uid: `ku_fb_${i}`, cardId: cid }))
+                        ).map((item, idx) => (
                           <Pressable
-                            key={`ku_${cid}_${idx}`}
+                            key={`ku_${item.uid}_${idx}`}
                             onPress={() => {
                               playCardFlick();
-                              setZoomCardId(cid);
+                              setZoomCardId(item.cardId);
+                              setZoomCardUid(item.uid);
                             }}
                             style={focusedPlayer ? styles.cardItemLarge : styles.cardItem}
                           >
-                            <GameCard cardId={cid} size={cardSize} />
+                            <GameCard cardId={item.cardId} cardUid={item.uid} size={cardSize} />
                             <Text style={styles.cardName} numberOfLines={1}>
-                              {CARD_DEFS[cid]?.name}
+                              {CARD_DEFS[item.cardId]?.name}
                             </Text>
                           </Pressable>
                         ))}
@@ -296,18 +306,22 @@ export function TableInspectorModal({
                         showsHorizontalScrollIndicator={false}
                         contentContainerStyle={styles.cardRow}
                       >
-                        {p.roundInstantsReceived.map((cid, idx) => (
+                        {(p.roundInstantItems && p.roundInstantItems.length > 0
+                          ? p.roundInstantItems
+                          : p.roundInstantsReceived.map((cid, i) => ({ uid: `inst_fb_${i}`, cardId: cid }))
+                        ).map((item, idx) => (
                           <Pressable
-                            key={`inst_${cid}_${idx}`}
+                            key={`inst_${item.uid}_${idx}`}
                             onPress={() => {
                               playCardFlick();
-                              setZoomCardId(cid);
+                              setZoomCardId(item.cardId);
+                              setZoomCardUid(item.uid);
                             }}
                             style={focusedPlayer ? styles.cardItemLarge : styles.cardItem}
                           >
-                            <GameCard cardId={cid} size={cardSize} />
+                            <GameCard cardId={item.cardId} cardUid={item.uid} size={cardSize} />
                             <Text style={styles.cardName} numberOfLines={1}>
-                              {CARD_DEFS[cid]?.name}
+                              {CARD_DEFS[item.cardId]?.name}
                             </Text>
                           </Pressable>
                         ))}
@@ -325,16 +339,17 @@ export function TableInspectorModal({
         </LinearGradient>
 
         {/* Full-screen card zoom overlay inside inspector */}
-        {((zoomCardId && CARD_DEFS[zoomCardId]?.fullCardImage) || zoomImage) && (
+        {((zoomCardId && getCardImage(zoomCardId, { cardUid: zoomCardUid })) || zoomImage) && (
           <Pressable
             style={styles.zoomOverlay}
             onPress={() => {
               setZoomCardId(null);
+              setZoomCardUid(undefined);
               setZoomImage(null);
             }}
           >
             <Image
-              source={zoomImage || (zoomCardId ? CARD_DEFS[zoomCardId]?.fullCardImage : undefined)}
+              source={zoomImage || (zoomCardId ? getCardImage(zoomCardId, { cardUid: zoomCardUid }) : undefined)}
               style={styles.zoomCardImg}
               resizeMode="contain"
             />

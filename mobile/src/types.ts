@@ -101,8 +101,11 @@ export interface PlayerView {
   biteTokens: number;
   keepDownCount: number;
   revealedKeepDown?: BiteCardId[];
+  revealedKeepDownItems?: CardInstance[];
   keepUp: BiteCardId[];
+  keepUpItems?: CardInstance[];
   roundInstantsReceived: BiteCardId[];
+  roundInstantItems?: CardInstance[];
   roleRevealed: boolean;
   turnedRevealed: boolean;
   curedOriginal: boolean;
@@ -255,7 +258,10 @@ export interface PossessedTargetView {
   id: string;
   name: string;
   crest: string;
+  hand?: CardInstance[];
   chosenCards: CardInstance[];
+  pendingDraftUid?: string | null;
+  mustPlayAttack?: boolean;
 }
 
 export interface GameStateView {

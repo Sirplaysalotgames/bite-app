@@ -585,6 +585,7 @@ export class GameManager {
       p.keepDown = [];
       p.keepUp = [];
       p.roundInstantsReceived = [];
+      p.roundInstantItems = [];
       p.roundCardsReceived = [];
       p.lastSentSummary = null;
       p.readyForNextRound = false;
@@ -696,6 +697,7 @@ export class GameManager {
       p.pendingDraftUid = null;
       p.pendingPlayAssignments = null;
       p.roundInstantsReceived = [];
+      p.roundInstantItems = [];
       p.roundCardsReceived = [];
       p.readyForNextRound = p.isBot || (!p.alive && !(room.ghostEnabled && p.isGhost));
     }
@@ -865,17 +867,24 @@ export class GameManager {
     this.emit(room);
   }
 
-  submitDraftPick(code, playerId, cardUid) {
+  submitDraftPick(code, playerId, cardUid, targetPlayerId = null) {
     const room = this.rooms.get(code);
     if (!room || (room.phase !== 'select_pick1' && room.phase !== 'select_pick2')) {
       return { error: 'Not in Selection Phase.' };
     }
-    const p = room.players.find((pl) => pl.id === playerId);
+    const actingId = targetPlayerId || playerId;
+    const p = room.players.find((pl) => pl.id === actingId);
     const eligible =
       room.phase === 'select_pick1'
         ? p && this.canDraftPick1(room, p)
         : p && this.canDraftPick2(room, p);
     if (!eligible) return { error: 'You are not drafting this step.' };
+    if (targetPlayerId && targetPlayerId !== playerId && p.possessedBy !== playerId) {
+      return { error: 'You are not controlling this player.' };
+    }
+    if (p.possessedBy && p.possessedBy !== playerId) {
+      return { error: 'You are Possessed — another player is choosing your cards this round.' };
+    }
     const card = p.hand.find((c) => c.uid === cardUid);
     if (!card) return { error: 'Card not in your hand.' };
 
@@ -906,17 +915,24 @@ export class GameManager {
     return { ok: true };
   }
 
-  unselectDraftPick(code, playerId) {
+  unselectDraftPick(code, playerId, targetPlayerId = null) {
     const room = this.rooms.get(code);
     if (!room || (room.phase !== 'select_pick1' && room.phase !== 'select_pick2')) {
       return { ok: false };
     }
-    const p = room.players.find((pl) => pl.id === playerId);
+    const actingId = targetPlayerId || playerId;
+    const p = room.players.find((pl) => pl.id === actingId);
     const eligible =
       room.phase === 'select_pick1'
         ? p && this.canDraftPick1(room, p)
         : p && this.canDraftPick2(room, p);
     if (!eligible) return { ok: false };
+    if (targetPlayerId && targetPlayerId !== playerId && p.possessedBy !== playerId) {
+      return { ok: false };
+    }
+    if (p.possessedBy && p.possessedBy !== playerId) {
+      return { ok: false };
+    }
     p.pendingDraftUid = null;
     room.updatedAt = Date.now();
     this.emit(room);
@@ -1462,6 +1478,8 @@ export class GameManager {
       // (Never records Keep Down cards or secret Turned conversions!)
       if (cardDef && cardDef.storeMode === 'instant' && pass.cardId !== 'turned') {
         target.roundInstantsReceived.push(pass.cardId);
+        if (!target.roundInstantItems) target.roundInstantItems = [];
+        target.roundInstantItems.push({ uid: cardObj.uid, cardId: cardObj.cardId });
       }
       if (pass.cardId === 'peace') {
         room.roundPeaceCount += 1;
@@ -2707,7 +2725,14 @@ export class GameManager {
         room.phase === 'select_pick1'
           ? this.canDraftPick1(room, p)
           : this.canDraftPick2(room, p);
-      if (!p.isBot || !eligible || p.pendingDraftUid || p.hand.length === 0) continue;
+      if (!eligible || p.pendingDraftUid || p.hand.length === 0) continue;
+      // Wait for a human Possession controller to draft from their own phone;
+      // if controlled by a bot, let the bot draft on their behalf.
+      const controller = p.possessedBy
+        ? room.players.find((pl) => pl.id === p.possessedBy)
+        : null;
+      if (controller && !controller.isBot) continue;
+      if (!p.isBot && !controller) continue;
       this.schedule(room, 500 + Math.floor(Math.random() * 900), () => {
         const stillEligible =
           room.phase === 'select_pick1'
@@ -2720,7 +2745,7 @@ export class GameManager {
         }
         const pickUid = chooseBotDraftPick(p);
         if (pickUid) {
-          this.submitDraftPick(room.code, p.id, pickUid);
+          this.submitDraftPick(room.code, controller ? controller.id : p.id, pickUid, p.id);
         }
       });
     }
@@ -2832,8 +2857,13 @@ export class GameManager {
         biteTokens: p.biteTokens,
         keepDownCount: p.keepDown.length,
         revealedKeepDown: p.keepDown.filter((c) => c.revealed).map((c) => c.cardId),
+        revealedKeepDownItems: p.keepDown
+          .filter((c) => c.revealed)
+          .map((c) => ({ uid: c.uid, cardId: c.cardId })),
         keepUp: p.keepUp.map((c) => c.cardId),
+        keepUpItems: p.keepUp.map((c) => ({ uid: c.uid, cardId: c.cardId })),
         roundInstantsReceived: [...(p.roundInstantsReceived || [])],
+        roundInstantItems: [...(p.roundInstantItems || [])],
         roleRevealed: p.roleRevealed,
         turnedRevealed: p.turnedRevealed,
         curedOriginal: p.curedOriginal,
@@ -2882,8 +2912,25 @@ export class GameManager {
       myKnockedOut: viewer ? Boolean(viewer.knockedOut) : false,
       myPossessedBy: viewer ? viewer.possessedBy : null,
       possessedTargets: room.players
-        .filter((pl) => pl.alive && pl.possessedBy === viewerId && !pl.pendingPlayAssignments && pl.chosenCards.length > 0)
-        .map((pl) => ({ id: pl.id, name: pl.name, crest: pl.crest, chosenCards: pl.chosenCards })),
+        .filter((pl) => {
+          if (!pl.alive || pl.possessedBy !== viewerId) return false;
+          if (room.phase === 'select_pick1' || room.phase === 'select_pick2') {
+            return !pl.pendingDraftUid && pl.hand.length > 0;
+          }
+          if (room.phase === 'play_phase') {
+            return !pl.pendingPlayAssignments && pl.chosenCards.length > 0;
+          }
+          return false;
+        })
+        .map((pl) => ({
+          id: pl.id,
+          name: pl.name,
+          crest: pl.crest,
+          hand: pl.hand,
+          chosenCards: pl.chosenCards,
+          pendingDraftUid: pl.pendingDraftUid,
+          mustPlayAttack: mustPlayAttackFromHand(pl),
+        })),
       myIsTurned: viewer ? viewer.turnedCount > 0 : false,
       myIsTurnedHunter: viewer ? isTurnedHunter(viewer) : false,
       myCuredOriginal: viewer ? viewer.curedOriginal : false,

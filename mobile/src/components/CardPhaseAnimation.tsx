@@ -315,7 +315,7 @@ export function CardPhaseAnimation({
                 },
               ]}
             >
-              <Image source={CARD_BACK_IMAGE} style={styles.cardImg} resizeMode="contain" />
+              <Image source={cardBack} style={styles.cardImg} resizeMode="contain" />
             </Animated.View>
           </View>
         )}

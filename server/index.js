@@ -230,13 +230,18 @@ wss.on('connection', (ws) => {
       }
       case 'SUBMIT_DRAFT_PICK': {
         if (!meta) return;
-        const res = gameManager.submitDraftPick(meta.roomCode, meta.playerId, msg.cardUid);
+        const res = gameManager.submitDraftPick(
+          meta.roomCode,
+          meta.playerId,
+          msg.cardUid,
+          msg.targetPlayerId || null
+        );
         if (res?.error) send(ws, { type: 'ERROR', message: res.error });
         break;
       }
       case 'UNSELECT_DRAFT_PICK': {
         if (!meta) return;
-        gameManager.unselectDraftPick(meta.roomCode, meta.playerId);
+        gameManager.unselectDraftPick(meta.roomCode, meta.playerId, msg.targetPlayerId || null);
         break;
       }
       case 'SUBMIT_PLAY_CARDS': {

@@ -22,8 +22,8 @@ import { playCardFlick } from '../utils/sfx';
 
 interface GameTableScreenProps {
   gameState: GameStateView;
-  onSubmitDraftPick: (cardUid: string) => void;
-  onUnselectDraftPick: () => void;
+  onSubmitDraftPick: (cardUid: string, targetPlayerId?: string) => void;
+  onUnselectDraftPick: (targetPlayerId?: string) => void;
   onSubmitPlayCards: (
     assignments: { cardUid: string; targetId: string }[],
     targetPlayerId?: string
@@ -154,6 +154,7 @@ export function GameTableScreen({
   const [feedPickerOpen, setFeedPickerOpen] = useState(false);
   const [multiTargets, setMultiTargets] = useState<string[]>([]);
   const [possessedTargetPick, setPossessedTargetPick] = useState<Record<string, string>>({});
+  const [possessedDraftUid, setPossessedDraftUid] = useState<string | null>(null);
 
   const openInspector = (playerId: string | null = null) => {
     hapticLight();
@@ -225,10 +226,13 @@ export function GameTableScreen({
     ? gameState.players.find((p) => p.id === gameState.myPossessedBy)
     : null;
   const canActInDraft =
-    (gameState.myAlive && !isKnockedOut) ||
-    (isGhostPlayer && gameState.phase === 'select_pick1');
+    ((gameState.myAlive && !isKnockedOut) ||
+      (isGhostPlayer && gameState.phase === 'select_pick1')) &&
+    !isPossessed;
   const canActInPlay =
     ((gameState.myAlive && !isKnockedOut) || isGhostPlayer) && !isPossessed;
+  const controllerOwnDraftDone = !canActInDraft || draftLocked || gameState.myHand.length === 0;
+  const controllerOwnPlayDone = !canActInPlay || playLocked || gameState.myChosenCards.length === 0;
 
   const draftCardAllowed = (cardId: string) => {
     if (gameState.phase !== 'select_pick2' || !gameState.myMustPlayAttack) return true;
@@ -479,7 +483,11 @@ export function GameTableScreen({
           ) : gameState.phase === 'daylight_window' ? (
             <Text style={styles.promptText}>Checking Daylight before Selection Phase...</Text>
           ) : gameState.phase === 'select_pick1' ? (
-            draftLocked ? (
+            isPossessed ? (
+              <Text style={styles.promptSlain}>
+                🕳️ Possessed! {possessedController?.name || 'Another player'} is choosing your cards this round...
+              </Text>
+            ) : draftLocked ? (
               <View style={styles.lockedRow}>
                 <Text style={styles.lockedText}>
                   {isGhostPlayer
@@ -488,7 +496,7 @@ export function GameTableScreen({
                       ? `1st card picked (${sealedCount}/${livingCount}) — waiting to pick 2nd...`
                       : `1st card picked (${sealedCount}/${livingCount}) — waiting to pass Left...`}
                 </Text>
-                <Pressable onPress={onUnselectDraftPick} style={styles.unsealBtn}>
+                <Pressable onPress={() => onUnselectDraftPick()} style={styles.unsealBtn}>
                   <Text style={styles.unsealText}>Undo</Text>
                 </Pressable>
               </View>
@@ -502,7 +510,11 @@ export function GameTableScreen({
               </Text>
             )
           ) : gameState.phase === 'select_pick2' ? (
-            isGhostPlayer ? (
+            isPossessed ? (
+              <Text style={styles.promptSlain}>
+                🕳️ Possessed! {possessedController?.name || 'Another player'} is choosing your 2nd card...
+              </Text>
+            ) : isGhostPlayer ? (
               <Text style={styles.promptText}>
                 Waiting for living players to finish drafting their 2nd card...
               </Text>
@@ -511,7 +523,7 @@ export function GameTableScreen({
                 <Text style={styles.lockedText}>
                   2nd card picked ({sealedCount}/{livingCount}) — discarding last...
                 </Text>
-                <Pressable onPress={onUnselectDraftPick} style={styles.unsealBtn}>
+                <Pressable onPress={() => onUnselectDraftPick()} style={styles.unsealBtn}>
                   <Text style={styles.unsealText}>Undo</Text>
                 </Pressable>
               </View>
@@ -902,10 +914,94 @@ export function GameTableScreen({
         </View>
       </Modal>
 
+      {/* POSSESSION DRAFT MODAL (choose a possessed player's drafted card!) */}
+      <Modal
+        visible={
+          isDraftPhase &&
+          controllerOwnDraftDone &&
+          Boolean(gameState.possessedTargets && gameState.possessedTargets.length > 0) &&
+          !inspectorOpen &&
+          !hasOverlayActive &&
+          !activePrompt
+        }
+        transparent
+        animationType="fade"
+      >
+        <View style={styles.modalBg}>
+          {gameState.possessedTargets?.[0] && (() => {
+            const pt = gameState.possessedTargets[0];
+            const ptHand = pt.hand || [];
+            const alreadyAttack = pt.chosenCards.some(
+              (c) => c.cardId === 'wound' || c.cardId === 'bite'
+            );
+            const allowedCard = (cardId: string) => {
+              if (gameState.phase !== 'select_pick2' || !pt.mustPlayAttack || alreadyAttack) {
+                return true;
+              }
+              return cardId === 'wound' || cardId === 'bite';
+            };
+            return (
+              <View style={styles.modalCard}>
+                <Text style={styles.modalTitle}>
+                  POSSESSION — {pt.name.toUpperCase()} ({gameState.phase === 'select_pick1' ? '1/2' : '2/2'})
+                </Text>
+                <CardThumb cardId="possession" width={64} />
+                <Text style={styles.modalSub}>
+                  You control {pt.crest} {pt.name}’s entire turn! Pick which card they keep:
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.vaultRow}>
+                  {ptHand.map((c) => {
+                    const allowed = allowedCard(c.cardId);
+                    const picked = possessedDraftUid === c.uid;
+                    return (
+                      <GameCard
+                        key={c.uid}
+                        cardId={c.cardId}
+                        cardUid={c.uid}
+                        size="hand"
+                        selected={picked}
+                        dimmed={!allowed}
+                        onPress={() => {
+                          if (!allowed) return;
+                          hapticLight();
+                          setPossessedDraftUid(c.uid);
+                        }}
+                      />
+                    );
+                  })}
+                </ScrollView>
+                <View style={styles.modalActions}>
+                  <Pressable
+                    disabled={!possessedDraftUid}
+                    onPress={() => {
+                      if (!possessedDraftUid) return;
+                      playCardFlick();
+                      onSubmitDraftPick(possessedDraftUid, pt.id);
+                      setPossessedDraftUid(null);
+                    }}
+                    style={[styles.actionBtn, !possessedDraftUid && { opacity: 0.42 }]}
+                  >
+                    <Text style={styles.actionBtnText}>
+                      {gameState.phase === 'select_pick1'
+                        ? `KEEP 1 FOR ${pt.name.toUpperCase()}`
+                        : `KEEP 2ND FOR ${pt.name.toUpperCase()}`}
+                    </Text>
+                  </Pressable>
+                  <Pressable onPress={() => openInspector(null)} style={styles.secondaryBtn}>
+                    <Text style={styles.secondaryBtnText}>👁 INSPECT TABLE</Text>
+                  </Pressable>
+                </View>
+              </View>
+            );
+          })()}
+        </View>
+      </Modal>
+
       {/* POSSESSION CONTROLLER MODAL (play a possessed player's cards!) */}
       <Modal
         visible={
           isPlayPhase &&
+          controllerOwnPlayDone &&
           Boolean(gameState.possessedTargets && gameState.possessedTargets.length > 0) &&
           !inspectorOpen &&
           !hasOverlayActive &&
@@ -936,7 +1032,7 @@ export function GameTableScreen({
                     return (
                       <View key={c.uid} style={{ gap: 6, width: '100%' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                          <CardThumb cardId={c.cardId} width={44} />
+                          <CardThumb cardId={c.cardId} cardUid={c.uid} width={44} />
                           <Text style={styles.cardActionTitle}>
                             {CARD_DEFS[c.cardId]?.name}
                             {selectedTid

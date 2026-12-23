@@ -296,11 +296,12 @@ export function useGameClient() {
   );
   const startGame = useCallback(() => sendRaw({ type: 'START_GAME' }), [sendRaw]);
   const submitDraftPick = useCallback(
-    (cardUid: string) => sendRaw({ type: 'SUBMIT_DRAFT_PICK', cardUid }),
+    (cardUid: string, targetPlayerId?: string) =>
+      sendRaw({ type: 'SUBMIT_DRAFT_PICK', cardUid, targetPlayerId }),
     [sendRaw]
   );
   const unselectDraftPick = useCallback(
-    () => sendRaw({ type: 'UNSELECT_DRAFT_PICK' }),
+    (targetPlayerId?: string) => sendRaw({ type: 'UNSELECT_DRAFT_PICK', targetPlayerId }),
     [sendRaw]
   );
   const submitPlayCards = useCallback(
