@@ -206,6 +206,8 @@ wss.on('connection', (ws) => {
             typeof msg.revenantEnabled === 'boolean' ? msg.revenantEnabled : undefined,
           ghostEnabled:
             typeof msg.ghostEnabled === 'boolean' ? msg.ghostEnabled : undefined,
+          necromancerEnabled:
+            typeof msg.necromancerEnabled === 'boolean' ? msg.necromancerEnabled : undefined,
         });
         if (res?.error) send(ws, { type: 'ERROR', message: res.error });
         break;

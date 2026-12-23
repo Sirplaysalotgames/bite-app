@@ -29,6 +29,8 @@ export type StatusEffectType =
   | 'revenant_damaged'
   | 'remains_found'
   | 'ghost_revived'
+  | 'zombie_risen'
+  | 'disintegration'
   | 'game_result';
 
 export interface StatusEffectEvent {
@@ -265,6 +267,8 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
   const isRevDamaged = event.type === 'revenant_damaged';
   const isRemainsFound = event.type === 'remains_found';
   const isGhostRevived = event.type === 'ghost_revived';
+  const isZombieRisen = event.type === 'zombie_risen';
+  const isDisintegration = event.type === 'disintegration';
   const isGameResult = event.type === 'game_result';
   const isHolyWater = isRevealed && Boolean(event.holyWaterReveal);
 
@@ -274,6 +278,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       : event.isDraw
         ? 'rgba(18, 10, 16, 0.96)'
         : 'rgba(16, 4, 8, 0.96)'
+    : isZombieRisen
+    ? 'rgba(18, 22, 10, 0.95)'
+    : isDisintegration
+    ? 'rgba(10, 26, 10, 0.94)'
     : isGhostRevived
     ? 'rgba(18, 22, 28, 0.94)'
     : isRevDamaged
@@ -320,6 +328,8 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       : event.isDraw
         ? '#9B8FA3'
         : '#8B1228'
+    : isZombieRisen || isDisintegration
+    ? '#8CB84A'
     : isGhostRevived
     ? '#E5E9F0'
     : isRevDamaged
@@ -351,6 +361,8 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       : event.isDraw
         ? '#D8DDE6'
         : '#D1455A'
+    : isZombieRisen || isDisintegration
+    ? '#B9E86F'
     : isGhostRevived
     ? '#FFFFFF'
     : isRevDamaged
@@ -383,6 +395,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       : event.didWin
         ? 'YOU WIN!'
         : 'YOU LOSE!'
+    : isZombieRisen
+    ? 'ZOMBIE RISEN!'
+    : isDisintegration
+    ? 'DISINTEGRATION!'
     : isGhostRevived
     ? 'GHOST REVIVED!'
     : isRevDamaged
@@ -437,6 +453,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
 
   const subtitle = isGameResult
     ? event.resultTitle || (event.didWin ? 'Victory is yours!' : 'The night claimed your side.')
+    : isZombieRisen
+    ? `${event.actorCrest || ''} ${event.actorName || 'A player'} rose as a ZOMBIE on the Necromancer's team (${event.curedName || 'Sigil'})! Needs 4 wounds to kill.`
+    : isDisintegration
+    ? `${event.actorName || 'A Zombie'} played Disintegration face-up on ${event.curedName || 'a player'}! (+3 preventable wounds; ${event.actorName || 'Zombie'} dies!)`
     : isGhostRevived
     ? `${event.actorCrest || ''} ${event.actorName || 'A Ghost'} was revived by ${event.curedName || 'a Blood Ritual'} with no wounds, bites, or cards!`
     : isRevDamaged
@@ -561,11 +581,13 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                             {
                               width: cw,
                               height: ch,
-                              borderColor: item.uid.startsWith('ghost_')
-                                ? '#E5E9F0'
-                                : item.uid.startsWith('rev_')
-                                  ? '#3FA865'
-                                  : def?.accent || COLORS.gold,
+                              borderColor: item.uid.startsWith('zmb_')
+                                ? '#D98E2B'
+                                : item.uid.startsWith('ghost_')
+                                  ? '#E5E9F0'
+                                  : item.uid.startsWith('rev_')
+                                    ? '#3FA865'
+                                    : def?.accent || COLORS.gold,
                             },
                           ]}
                         >
@@ -586,7 +608,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
             )}
             {isWound && <WoundTokenIcon size={156} />}
             {isBite && <BiteTokenIcon size={156} />}
-            {(isTurned || isHeal || isCure || isSlain || isRevealed || isRevRisen || isRevDamaged || isRemainsFound || isGhostRevived || isGameResult) && (
+            {(isTurned || isHeal || isCure || isSlain || isRevealed || isRevRisen || isRevDamaged || isRemainsFound || isGhostRevived || isZombieRisen || isDisintegration || isGameResult) && (
               <View style={styles.cardVisualRow}>
                 {isRevDamaged && CARD_DEFS.daylight.fullCardImage && (
                   <View style={[styles.hwBadgeCard, { borderColor: '#F0CF6B' }]}>
@@ -614,6 +636,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                     isSlain && { borderColor: '#FF6B80' },
                     isRevealed && { borderColor: COLORS.goldBright },
                     (isRevRisen || isRemainsFound) && { borderColor: '#7CE2A0' },
+                    (isZombieRisen || isDisintegration) && { borderColor: '#8CB84A', backgroundColor: '#000000' },
                     isGhostRevived && { borderColor: '#FFFFFF', backgroundColor: '#FFFFFF' },
                     isGameResult && { borderColor: event.didWin ? '#FFE28A' : '#D1455A', width: 170, height: 232 },
                     isHolyWater && { borderColor: '#9ED5FF', width: 158, height: 215 },
@@ -627,6 +650,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                           : event.resultRole && ROLE_DEFS[event.resultRole]?.image
                             ? ROLE_DEFS[event.resultRole].image
                             : CARD_DEFS.turned.fullCardImage
+                        : isZombieRisen
+                        ? CARD_DEFS.infect.fullCardImage
+                        : isDisintegration
+                        ? CARD_DEFS.disintegration.fullCardImage
                         : isGhostRevived
                         ? CARD_DEFS.blood_ritual.fullCardImage
                         : isRevRisen || isRevDamaged

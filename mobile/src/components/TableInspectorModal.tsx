@@ -121,13 +121,18 @@ export function TableInspectorModal({
                       <Text style={styles.playerName}>
                         {p.name}
                         {p.isSelf ? ' (You)' : ''}
-                        {!p.alive ? ' — SLAIN' : ''}
+                        {p.isZombie && p.alive ? ' — ZOMBIE' : ''}
+                        {!p.alive ? (p.isGhost ? ' — GHOST' : ' — SLAIN') : ''}
                       </Text>
-                      {rDef && (
+                      {p.isZombie && p.alive ? (
+                        <Text style={[styles.roleNote, { color: '#8CB84A' }]}>
+                          Zombie (Necromancer Team • 4 wounds to kill)
+                        </Text>
+                      ) : rDef ? (
                         <Text style={[styles.roleNote, { color: rDef.accent }]}>
                           {p.curedOriginal ? 'Cured Vampire ("Human")' : rDef.name}
                         </Text>
-                      )}
+                      ) : null}
                       {p.turnedRevealed && p.alive && (
                         <Text style={styles.turnedNote}>Revealed: Turned Vampire</Text>
                       )}

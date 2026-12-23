@@ -105,6 +105,7 @@ export function wouldBeSlain(player, netWounds = 0, netStakes = 0) {
   if (isRisenRevenant(player)) return false;
   const clone = {
     role: player.role,
+    isZombie: player.isZombie,
     revenantRisen: player.revenantRisen,
     revenantFinalDead: player.revenantFinalDead,
     turnedCount: player.turnedCount,
@@ -183,30 +184,19 @@ export function checkWinCondition(players, { revenantWon = false } = {}) {
     };
   }
   const living = players.filter((p) => p.alive);
-  // Pre-rise Revenant behaves like a Human (still alive for Town/Vampire checks).
+  // Pre-rise Revenant behaves like a Human (still alive for Town/Vampire/Necromancer checks).
   // Once killed the 1st time (revenantRisen), Revenant is considered Dead for all other teams' objectives!
   const nonRevLiving = living.filter((p) => !(p.role === 'revenant' && p.revenantRisen));
   const livingTurnedHunters = nonRevLiving.filter((p) => isTurnedHunter(p));
   const livingVampires = nonRevLiving.filter((p) => getTeamNow(p) === 'vampires');
+  const livingNecroTeam = nonRevLiving.filter((p) => getTeamNow(p) === 'necromancer');
   const livingTown = nonRevLiving.filter(
     (p) => getTeamNow(p) === 'town' || (p.role === 'revenant' && !p.revenantRisen)
   );
-  const livingHunters = nonRevLiving.filter((p) => p.role === 'hunter' && !isTurnedHunter(p));
-  const livingOrigVamps = nonRevLiving.filter((p) => p.role === 'vampire');
-
-  // Turned Hunter sole-survivor win
-  if (
-    livingTurnedHunters.length > 0 &&
-    livingVampires.length === 0 &&
-    livingTown.length === 0 &&
-    livingTurnedHunters.length === nonRevLiving.length
-  ) {
-    return {
-      winner: 'turned_hunter',
-      title: 'Turned Hunter Wins!',
-      subtitle: 'All Humans and Vampires have fallen. The lone predator survives!',
-    };
-  }
+  const livingHunters = nonRevLiving.filter(
+    (p) => p.role === 'hunter' && !isTurnedHunter(p) && !p.isZombie
+  );
+  const livingOrigVamps = nonRevLiving.filter((p) => p.role === 'vampire' && !p.isZombie);
 
   // Everyone dead
   if (living.length === 0) {
@@ -217,25 +207,61 @@ export function checkWinCondition(players, { revenantWon = false } = {}) {
     };
   }
 
-  // Town wins: zero Vampires (Original, Turned Human, OR Turned Hunter!) remain alive
+  // Necromancer & Zombies win: only Necromancer team remains alive (no Town, Vamps, or Turned Hunters)
+  if (
+    livingNecroTeam.length > 0 &&
+    livingVampires.length === 0 &&
+    livingTurnedHunters.length === 0 &&
+    livingTown.length === 0 &&
+    livingNecroTeam.length === nonRevLiving.length
+  ) {
+    return {
+      winner: 'necromancer',
+      title: 'Necromancer & Zombies Win!',
+      subtitle: 'Every mortal and monster has fallen or risen to serve the dead!',
+    };
+  }
+
+  // Turned Hunter sole-survivor win
+  if (
+    livingTurnedHunters.length > 0 &&
+    livingVampires.length === 0 &&
+    livingTown.length === 0 &&
+    livingNecroTeam.length === 0 &&
+    livingTurnedHunters.length === nonRevLiving.length
+  ) {
+    return {
+      winner: 'turned_hunter',
+      title: 'Turned Hunter Wins!',
+      subtitle: 'All Humans, Vampires, and the Necromancer have fallen. The lone predator survives!',
+    };
+  }
+
+  // Town wins: zero Vampires (Original, Turned Human, OR Turned Hunter!) AND zero Necromancer/Zombies remain alive
   if (
     livingVampires.length === 0 &&
     livingTurnedHunters.length === 0 &&
-    livingOrigVamps.length === 0
+    livingOrigVamps.length === 0 &&
+    livingNecroTeam.length === 0
   ) {
     return {
       winner: 'town',
       title: 'Humans & Hunters Win!',
-      subtitle: 'All Original Vampires are dead and all Turned players are dead or cured!',
+      subtitle: 'All Vampires and dark forces have been vanquished!',
     };
   }
 
-  // Vampires win: all living non-Revenant players are Vampires AND all Hunters dead
-  if (livingTown.length === 0 && livingTurnedHunters.length === 0 && livingHunters.length === 0) {
+  // Vampires win: all living non-Revenant players are Vampires AND all Hunters & Necromancer dead
+  if (
+    livingTown.length === 0 &&
+    livingTurnedHunters.length === 0 &&
+    livingHunters.length === 0 &&
+    livingNecroTeam.length === 0
+  ) {
     return {
       winner: 'vampires',
       title: 'Vampires Win!',
-      subtitle: 'The Hunters have fallen and every surviving player serves the coven!',
+      subtitle: 'The Hunters and rivals have fallen — every surviving player serves the coven!',
     };
   }
 

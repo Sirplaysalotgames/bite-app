@@ -75,6 +75,8 @@ function getPromptHeaderCardId(prompt: ActionPrompt): BiteCardId | null {
   if (prompt.type === 'choose_hallucination_targets') return 'hallucination';
   if (prompt.type === 'choose_horror_target') return 'horror';
   if (prompt.type === 'choose_blood_lust_target') return 'blood_lust';
+  if (prompt.type === 'choose_fright_discard') return 'fright';
+  if (prompt.type === 'choose_protect_target') return 'protect';
   if (prompt.type === 'choose_rage_targets') return 'rage';
   if (prompt.type === 'suspicion_flip') return 'suspicion';
   if (prompt.type === 'choose_mob_discard') return 'mob';
@@ -108,11 +110,13 @@ function CardThumb({
         {
           width,
           height,
-          borderColor: cardUid?.startsWith('ghost_')
-            ? '#E5E9F0'
-            : cardUid?.startsWith('rev_')
-              ? '#3FA865'
-              : def.accent || COLORS.gold,
+          borderColor: cardUid?.startsWith('zmb_')
+            ? '#D98E2B'
+            : cardUid?.startsWith('ghost_')
+              ? '#E5E9F0'
+              : cardUid?.startsWith('rev_')
+                ? '#3FA865'
+                : def.accent || COLORS.gold,
         },
       ]}
     >
@@ -310,9 +314,11 @@ export function GameTableScreen({
           <Text style={styles.brandText}>BITE</Text>
           <Text style={styles.roundText}>
             RD {gameState.round} • {livingCount} ALIVE •{' '}
-            {gameState.myIsRisenRevenant
-              ? `${gameState.revenantDeckRemaining ?? 0} REV DECK`
-              : `${gameState.deckRemaining} IN DECK`}
+            {gameState.myIsZombie
+              ? `${gameState.zombieDeckRemaining ?? 0} ZMB DECK`
+              : gameState.myIsRisenRevenant
+                ? `${gameState.revenantDeckRemaining ?? 0} REV DECK`
+                : `${gameState.deckRemaining} IN DECK`}
           </Text>
         </View>
 
@@ -492,9 +498,11 @@ export function GameTableScreen({
                 <Text style={styles.lockedText}>
                   {isGhostPlayer
                     ? `Ghost card picked (${sealedCount}/${livingCount}) — waiting...`
-                    : gameState.myIsRisenRevenant
-                      ? `1st card picked (${sealedCount}/${livingCount}) — waiting to pick 2nd...`
-                      : `1st card picked (${sealedCount}/${livingCount}) — waiting to pass Left...`}
+                    : gameState.myIsZombie
+                      ? `1st Zombie card picked (${sealedCount}/${livingCount}) — waiting...`
+                      : gameState.myIsRisenRevenant
+                        ? `1st card picked (${sealedCount}/${livingCount}) — waiting to pick 2nd...`
+                        : `1st card picked (${sealedCount}/${livingCount}) — waiting to pass Left...`}
                 </Text>
                 <Pressable onPress={() => onUnselectDraftPick()} style={styles.unsealBtn}>
                   <Text style={styles.unsealText}>Undo</Text>
@@ -504,9 +512,11 @@ export function GameTableScreen({
               <Text style={styles.promptText}>
                 {isGhostPlayer
                   ? 'GHOST DRAFT: Pick 1 of 2 Ghost cards to play (2nd discarded, no passing)'
-                  : gameState.myIsRisenRevenant
-                    ? 'REVENANT DRAFT 1/2: Pick 1 of 3 cards (no passing — you keep the other 2)'
-                    : `SELECTION 1/2: Keep 1 of 3 cards, pass 2 Left ← to ${gameState.passLeftTargetName || 'neighbor'}`}
+                  : gameState.myIsZombie
+                    ? 'ZOMBIE DRAFT 1/2: Pick 1 of 3 Zombie cards (no passing — you keep 2 of 3)'
+                    : gameState.myIsRisenRevenant
+                      ? 'REVENANT DRAFT 1/2: Pick 1 of 3 cards (no passing — you keep the other 2)'
+                      : `SELECTION 1/2: Keep 1 of 3 cards, pass 2 Left ← to ${gameState.passLeftTargetName || 'neighbor'}`}
               </Text>
             )
           ) : gameState.phase === 'select_pick2' ? (
@@ -529,9 +539,11 @@ export function GameTableScreen({
               </View>
             ) : (
               <Text style={styles.promptText}>
-                {gameState.myIsRisenRevenant
-                  ? 'REVENANT DRAFT 2/2: Pick 1 of your remaining 2 cards (3rd discarded)'
-                  : 'SELECTION 2/2: Keep 1 of 2 passed cards (last card discarded)'}
+                {gameState.myIsZombie
+                  ? 'ZOMBIE DRAFT 2/2: Pick 1 of your remaining 2 cards (3rd discarded)'
+                  : gameState.myIsRisenRevenant
+                    ? 'REVENANT DRAFT 2/2: Pick 1 of your remaining 2 cards (3rd discarded)'
+                    : 'SELECTION 2/2: Keep 1 of 2 passed cards (last card discarded)'}
               </Text>
             )
           ) : gameState.phase === 'pre_resolve' ? (
@@ -745,9 +757,11 @@ export function GameTableScreen({
                 : gameState.phase === 'select_pick1'
                   ? isGhostPlayer
                     ? 'KEEP 1 OF 2 GHOST CARDS'
-                    : gameState.myIsRisenRevenant
-                      ? 'KEEP 1ST OF 3 CARDS'
-                      : 'KEEP 1 CARD & PASS 2 LEFT ←'
+                    : gameState.myIsZombie
+                      ? 'KEEP 1ST OF 3 ZOMBIE CARDS'
+                      : gameState.myIsRisenRevenant
+                        ? 'KEEP 1ST OF 3 CARDS'
+                        : 'KEEP 1 CARD & PASS 2 LEFT ←'
                   : 'KEEP 2ND CARD & DISCARD LAST'}
             </Text>
           </Pressable>
@@ -1407,16 +1421,19 @@ export function GameTableScreen({
 
               {(activePrompt.type === 'choose_blood_lust_target' ||
                 activePrompt.type === 'choose_horror_target' ||
-                activePrompt.type === 'choose_seeing_things_target') && (
+                activePrompt.type === 'choose_seeing_things_target' ||
+                activePrompt.type === 'choose_protect_target') && (
                 <ScrollView style={{ maxHeight: 240, width: '100%' }}>
                   <View style={styles.choiceList}>
                     {gameState.players
                       .filter(
                         (p) =>
-                          p.alive &&
-                          ((activePrompt.type !== 'choose_blood_lust_target' &&
-                            activePrompt.type !== 'choose_seeing_things_target') ||
-                            p.id !== activePrompt.playerId)
+                          activePrompt.type === 'choose_protect_target'
+                            ? Boolean(activePrompt.options?.some((o) => o.uid === p.id))
+                            : p.alive &&
+                              ((activePrompt.type !== 'choose_blood_lust_target' &&
+                                activePrompt.type !== 'choose_seeing_things_target') ||
+                                p.id !== activePrompt.playerId)
                       )
                       .map((p) => (
                         <Pressable

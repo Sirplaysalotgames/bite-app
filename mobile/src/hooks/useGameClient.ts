@@ -290,7 +290,7 @@ export function useGameClient() {
     [sendRaw]
   );
   const setExpansion = useCallback(
-    (payload: { revenantEnabled?: boolean; ghostEnabled?: boolean }) =>
+    (payload: { revenantEnabled?: boolean; ghostEnabled?: boolean; necromancerEnabled?: boolean }) =>
       sendRaw({ type: 'SET_EXPANSION', ...payload }),
     [sendRaw]
   );

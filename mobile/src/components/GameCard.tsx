@@ -14,6 +14,7 @@ import {
   getCardImage,
   GHOST_CARD_BACK_IMAGE,
   REVENANT_CARD_BACK_IMAGE,
+  ZOMBIE_CARD_BACK_IMAGE,
 } from '../cards';
 import { COLORS, FONTS, SHADOWS } from '../theme';
 import { BiteCardId } from '../types';
@@ -25,6 +26,7 @@ interface GameCardProps {
   cardUid?: string;
   isRevenantDeck?: boolean;
   isGhostDeck?: boolean;
+  isZombieDeck?: boolean;
   size?: 'hand' | 'mini';
   faceDown?: boolean;
   selected?: boolean;
@@ -44,6 +46,7 @@ export function GameCard({
   cardUid,
   isRevenantDeck = false,
   isGhostDeck = false,
+  isZombieDeck = false,
   size = 'hand',
   faceDown = false,
   selected = false,
@@ -52,12 +55,14 @@ export function GameCard({
   onPress,
 }: GameCardProps) {
   const def = CARD_DEFS[cardId];
-  const resolvedImage = getCardImage(cardId, { isRevenantDeck, isGhostDeck, cardUid });
-  const backImg = isGhostDeck
-    ? GHOST_CARD_BACK_IMAGE
-    : isRevenantDeck
-      ? REVENANT_CARD_BACK_IMAGE
-      : CARD_BACK_IMAGE;
+  const resolvedImage = getCardImage(cardId, { isRevenantDeck, isGhostDeck, isZombieDeck, cardUid });
+  const backImg = isZombieDeck
+    ? ZOMBIE_CARD_BACK_IMAGE
+    : isGhostDeck
+      ? GHOST_CARD_BACK_IMAGE
+      : isRevenantDeck
+        ? REVENANT_CARD_BACK_IMAGE
+        : CARD_BACK_IMAGE;
   const dims = SIZE_MAP[size];
   const isMini = size === 'mini';
 
@@ -104,7 +109,13 @@ export function GameCard({
             styles.backWrap,
             {
               borderRadius: isMini ? 5 : 10,
-              backgroundColor: isGhostDeck ? '#FFFFFF' : isRevenantDeck ? '#023401' : '#3A0308',
+              backgroundColor: isZombieDeck
+                ? '#000000'
+                : isGhostDeck
+                  ? '#FFFFFF'
+                  : isRevenantDeck
+                    ? '#023401'
+                    : '#3A0308',
             },
           ]}
         >

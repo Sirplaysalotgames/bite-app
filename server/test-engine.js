@@ -1340,4 +1340,168 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(v1.alive, true, 'Vampire survived lethal Stake using same-round Mist Form');
 }
 
+// 26. Necromancer Expansion: setup, 28-card Zombie deck, Sigil, Infect, Holy Water, Disintegration, Protect, Regenerate, Ghost & Revenant interactions, win conditions
+{
+  const gmN = new GameManager(() => {});
+  const { room: rn, playerId: hostId } = gmN.createRoom({ hostName: 'P1', crest: '💀' });
+  gmN.joinRoom({ code: rn.code, name: 'P2', crest: '🦇' });
+  gmN.joinRoom({ code: rn.code, name: 'P3', crest: '🗡️' });
+
+  // 3-player game blocks Revenant + Necromancer together
+  assert.ok(gmN.setExpansion(rn.code, hostId, { revenantEnabled: true }).ok);
+  const block3 = gmN.setExpansion(rn.code, hostId, { necromancerEnabled: true });
+  assert.ok(block3.error, '3-player game blocks Revenant + Necromancer together');
+
+  // 4-player game allows Revenant + Necromancer + Ghost all together!
+  gmN.joinRoom({ code: rn.code, name: 'P4', crest: '🕯️' });
+  assert.ok(gmN.setExpansion(rn.code, hostId, { necromancerEnabled: true, ghostEnabled: true }).ok);
+  assert.ok(gmN.startGame(rn.code, hostId).ok);
+
+  // Check deck sizes & sigil count
+  assert.equal(rn.zombieDeck.length, 28, 'Zombie deck has exact 28 cards');
+  assert.ok(rn.zombieDeck.every((c) => c.uid.startsWith('zmb_')), 'All Zombie cards have zmb_ UID prefix');
+  const totalSigils =
+    rn.deck.filter((c) => c.cardId === 'sigil').length +
+    rn.players.reduce((s, pl) => s + pl.hand.filter((c) => c.cardId === 'sigil').length, 0);
+  assert.equal(totalSigils, 6, 'Main deck has 6 red Sigil cards');
+
+  const [necro, hum, vamp, rev] = rn.players;
+  necro.role = 'necromancer'; necro.isZombie = false; necro.alive = true; necro.wounds = 0; necro.biteTokens = 0;
+  hum.role = 'human'; hum.isZombie = false; hum.alive = true; hum.wounds = 0; hum.biteTokens = 0;
+  vamp.role = 'vampire'; vamp.isZombie = false; vamp.alive = true; vamp.wounds = 0; vamp.biteTokens = 0;
+  rev.role = 'revenant'; rev.revenantRisen = true; rev.alive = true; rev.wounds = 0; rev.isZombie = false;
+
+  // Necromancer dies at 5 wounds (survives 4) & cannot be turned Vampire!
+  necro.biteTokens = 1;
+  rn.roundPasses = [
+    { senderId: vamp.id, cardUid: 'h_n1', cardId: 'hunger', targetId: necro.id },
+    { senderId: hum.id, cardUid: 'h_n2', cardId: 'hunger', targetId: necro.id },
+    { senderId: vamp.id, cardUid: 'trn_n', cardId: 'turned', targetId: necro.id },
+  ];
+  gmN.beginResolutionPipeline(rn);
+  assert.equal(necro.wounds, 4, 'Necromancer took 4 wounds');
+  assert.equal(necro.alive, true, 'Necromancer survives 4 wounds');
+  assert.equal(necro.turnedCount, 0, 'Necromancer cannot be turned into a Vampire');
+
+  // Holy Water removes Sigil!
+  hum.keepUp = [{ uid: 'sigil_hw', cardId: 'sigil' }];
+  rn.roundPasses = [{ senderId: vamp.id, cardUid: 'hw_s', cardId: 'holy_water', targetId: hum.id }];
+  gmN.beginResolutionPipeline(rn);
+  assert.equal(hum.keepUp.some((c) => c.cardId === 'sigil'), false, 'Holy Water removes Sigil');
+
+  // Infect: prevented by Dodge is NOT kept face-up; unprevented IS kept face-up; 3 Infect turns player into Zombie!
+  hum.wounds = 0; hum.keepUp = [];
+  rn.roundPasses = [
+    { senderId: necro.id, cardUid: 'zmb_inf_1', cardId: 'infect', targetId: hum.id },
+    { senderId: vamp.id, cardUid: 'zmb_dod_1', cardId: 'dodge', targetId: hum.id },
+  ];
+  gmN.beginResolutionPipeline(rn);
+  assert.equal(hum.keepUp.filter((c) => c.cardId === 'infect').length, 0, 'Prevented Infect is discarded');
+  assert.equal(hum.wounds, 0, 'Dodge prevented Infect wound');
+
+  // Now 2 unprevented Infects stay face-up, 3rd triggers Zombie conversion!
+  rn.roundPasses = [
+    { senderId: necro.id, cardUid: 'zmb_inf_2', cardId: 'infect', targetId: hum.id },
+    { senderId: vamp.id, cardUid: 'zmb_inf_3', cardId: 'infect', targetId: hum.id },
+  ];
+  gmN.beginResolutionPipeline(rn);
+  assert.equal(hum.keepUp.filter((c) => c.cardId === 'infect').length, 2, '2 unprevented Infects stay face-up');
+  rn.roundPasses = [{ senderId: necro.id, cardUid: 'zmb_inf_4', cardId: 'infect', targetId: hum.id }];
+  gmN.beginResolutionPipeline(rn);
+  assert.equal(hum.isZombie, true, '3rd Infect turns Human into a Zombie (precedence over Ghost!)');
+  assert.equal(hum.isGhost, false, 'Zombie conversion takes precedence over Ghost');
+  assert.equal(hum.alive, true, 'New Zombie is alive');
+  assert.equal(hum.wounds, 0, 'New Zombie starts at 0 wounds');
+  assert.equal(hum.role, 'human', 'Original role preserved for Ghost Blood Ritual revival');
+
+  // Risen Revenant ignores Zombie cards!
+  rn.roundPasses = [{ senderId: hum.id, cardUid: 'zmb_hun_rev', cardId: 'hunger', targetId: rev.id }];
+  gmN.beginResolutionPipeline(rn);
+  assert.equal(rev.wounds, 0, 'Risen Revenant ignores Zombie card effects');
+
+  // Protect: receiver takes 1 incoming wound for another living player
+  vamp.wounds = 0; hum.wounds = 0;
+  rn.roundPasses = [
+    { senderId: necro.id, cardUid: 'zmb_wnd_p', cardId: 'wound', targetId: vamp.id },
+    { senderId: hum.id, cardUid: 'zmb_pro_p', cardId: 'protect', targetId: hum.id },
+  ];
+  gmN.beginResolutionPipeline(rn);
+  const prProt = rn.pendingPrompts.find((p) => p.type === 'choose_protect_target');
+  assert.ok(prProt, 'Protect prompt fired');
+  gmN.submitPromptChoice(rn.code, hum.id, prProt.id, { targetId: vamp.id });
+  assert.equal(vamp.wounds, 0, 'Protect shielded target from 1 wound');
+  assert.equal(hum.wounds, 1, 'Protector took the 1 wound instead');
+
+  // Regenerate heals 2 wounds!
+  hum.wounds = 3;
+  rn.roundPasses = [{ senderId: hum.id, cardUid: 'zmb_reg_1', cardId: 'regenerate', targetId: hum.id }];
+  gmN.beginResolutionPipeline(rn);
+  assert.equal(hum.wounds, 1, 'Regenerate removed 2 wounds from Zombie');
+
+  // Zombie draft draws 3 from Zombie deck, plays 2, discards 3rd (no passing), zmb_ isolated in zombieDiscard!
+  const beforeZDisc = rn.zombieDiscard.length;
+  gmN.beginSelectionPick1(rn);
+  assert.equal(hum.hand.length, 3, 'Zombie draws 3 cards from Zombie deck');
+  assert.ok(hum.hand.every((c) => c.uid.startsWith('zmb_')), 'All drawn Zombie cards have zmb_ prefix');
+  const zPick1 = hum.hand[0].uid;
+  for (const pl of rn.players) {
+    if (pl.alive && pl.hand.length > 0) {
+      gmN.submitDraftPick(rn.code, pl.id, pl.id === hum.id ? zPick1 : pl.hand[0].uid);
+    }
+  }
+  assert.equal(hum.hand.length, 2, 'Zombie keeps remaining 2 cards without passing');
+  for (const pl of rn.players) {
+    if (pl.alive && pl.hand.length > 0) {
+      gmN.submitDraftPick(rn.code, pl.id, pl.hand[0].uid);
+    }
+  }
+  assert.equal(hum.chosenCards.length, 2, 'Zombie plays 2 cards');
+  assert.ok(rn.zombieDiscard.length > beforeZDisc, '3rd Zombie card discarded to zombieDiscard');
+  assert.ok(rn.discard.every((c) => !String(c.uid).startsWith('zmb_')), 'No zmb_ cards leaked into main discard');
+
+  // Disintegration deals 3 preventable wounds & kills sender Zombie!
+  hum.alive = true; hum.wounds = 0; vamp.wounds = 0;
+  rn.roundPasses = [
+    { senderId: hum.id, cardUid: 'zmb_dis_1', cardId: 'disintegration', targetId: vamp.id },
+    { senderId: necro.id, cardUid: 'dod_dis', cardId: 'dodge', targetId: vamp.id },
+  ];
+  gmN.beginResolutionPipeline(rn);
+  assert.equal(vamp.wounds, 2, 'Disintegration dealt 3 wounds (1 dodged = 2)');
+  assert.equal(hum.alive, false, 'Sender Zombie died from Disintegration');
+  assert.equal(hum.isGhost, true, 'Slain Zombie becomes a Ghost with Ghost Expansion active');
+
+  // Zombie-Ghost revived via Blood Ritual reverts to original role (Human, isZombie=false)!
+  necro.keepUp = [
+    { uid: 'ghost_br1', cardId: 'blood_ritual' },
+    { uid: 'ghost_br2', cardId: 'blood_ritual' },
+  ];
+  rn.roundPasses = [{ senderId: hum.id, cardUid: 'ghost_br3', cardId: 'blood_ritual', targetId: necro.id }];
+  gmN.beginResolutionPipeline(rn);
+  assert.equal(hum.alive, true, 'Zombie-Ghost revived by Blood Ritual');
+  assert.equal(hum.isGhost, false, 'No longer a Ghost');
+  assert.equal(hum.isZombie, false, 'Reverted from Zombie back to original role!');
+  assert.equal(hum.role, 'human', 'Original role is Human');
+
+  // Turn Human back into Zombie via Sigil on death, then kill Necromancer -> Zombie dies too!
+  hum.keepUp = [{ uid: 'sigil_d', cardId: 'sigil' }];
+  hum.wounds = 2;
+  rn.roundPasses = [{ senderId: vamp.id, cardUid: 'w_sig', cardId: 'wound', targetId: hum.id }];
+  gmN.beginResolutionPipeline(rn);
+  assert.equal(hum.isZombie, true, 'Sigil on death turned Human into a Zombie');
+  assert.equal(hum.alive, true, 'Sigil Zombie rose alive');
+
+  necro.wounds = 4;
+  rn.roundPasses = [{ senderId: vamp.id, cardUid: 'w_nk', cardId: 'wound', targetId: necro.id }];
+  gmN.beginResolutionPipeline(rn);
+  assert.equal(necro.alive, false, 'Necromancer dies on 5th wound');
+  assert.equal(hum.alive, false, 'All living Zombies die immediately when Necromancer dies!');
+
+  // Win condition: Necromancer & Zombies win when only Necromancer team survives (ignoring risen Revenant)!
+  necro.alive = true; necro.wounds = 0; hum.alive = true; hum.isZombie = true; vamp.alive = false;
+  rn.roundPasses = [];
+  gmN.beginResolutionPipeline(rn);
+  assert.equal(rn.phase, 'game_over', 'Game ends when only Necromancer team remains');
+  assert.equal(rn.finalResults.winner, 'necromancer', 'Necromancer & Zombies win!');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

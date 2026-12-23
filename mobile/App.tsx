@@ -91,6 +91,8 @@ export default function App() {
     revDamagedKeys: string[];
     remainsKeys: string[];
     ghostRevivedKeys: string[];
+    zombieKeys: string[];
+    disintKeys: string[];
   } | null>(null);
 
   const gs = client.gameState;
@@ -110,6 +112,8 @@ export default function App() {
     const revDamagedNotices = gs.roundRevenantDamagedNotices || [];
     const remainsNotices = gs.roundRemainsFoundNotices || [];
     const ghostRevivedNotices = gs.roundGhostRevivedNotices || [];
+    const zombieNotices = gs.roundZombieNotices || [];
+    const disintNotices = gs.roundDisintegrationNotices || [];
     const prev = prevStatusRef.current;
 
     // Queue short card deal / pass / discard animations for active players & Ghosts
@@ -336,6 +340,29 @@ export default function App() {
           curedName: gr.reviverName,
         });
       }
+      for (const zn of zombieNotices) {
+        const key = `${gs.round}_${zn.playerId}`;
+        if (prev.zombieKeys.includes(key)) continue;
+        nextEvents.push({
+          id: `zmb_risen_${stamp}_${zn.playerId}`,
+          type: 'zombie_risen',
+          amount: 1,
+          actorName: zn.playerName,
+          actorCrest: zn.crest,
+          curedName: zn.reason,
+        });
+      }
+      for (const dn of disintNotices) {
+        const key = `${gs.round}_${dn.cardUid}`;
+        if (prev.disintKeys.includes(key)) continue;
+        nextEvents.push({
+          id: `disint_${stamp}_${dn.cardUid}`,
+          type: 'disintegration',
+          amount: 3,
+          actorName: dn.senderName,
+          curedName: dn.targetName,
+        });
+      }
 
       // Queue global ROLE REVEALED animations when a living player's role (or Turned card) flips face-up!
       // (Skip players slain this same round or already announced by Holy Water / Cure above.)
@@ -415,6 +442,8 @@ export default function App() {
       revDamagedKeys: revDamagedNotices.map((rd) => `${gs.round}_${rd.playerId}_${rd.wounds}`),
       remainsKeys: remainsNotices.map((rem) => `${gs.round}_${rem.playerId}`),
       ghostRevivedKeys: ghostRevivedNotices.map((gr) => `${gs.round}_${gr.playerId}`),
+      zombieKeys: zombieNotices.map((zn) => `${gs.round}_${zn.playerId}`),
+      disintKeys: disintNotices.map((dn) => `${gs.round}_${dn.cardUid}`),
     };
   }, [gs]);
 
@@ -449,14 +478,21 @@ export default function App() {
     if (me && !isDraw) {
       if (w === 'revenant') {
         didWin = me.role === 'revenant';
+      } else if (w === 'necromancer') {
+        didWin = me.role === 'necromancer' || Boolean(me.isZombie);
       } else if (w === 'turned_hunter') {
         didWin = Boolean(me.isTurnedHunter);
       } else if (w === 'vampires') {
         // Original Vampires + Humans who died/finished as Turned Vampires win with Vampires!
-        didWin = me.role === 'vampire' || (me.role === 'human' && me.turnedCount > 0);
+        didWin =
+          !me.isZombie &&
+          (me.role === 'vampire' || (me.role === 'human' && me.turnedCount > 0));
       } else if (w === 'town') {
-        // Slain & living Humans/Hunters who were NOT Turned win with Town!
-        didWin = (me.role === 'human' || me.role === 'hunter') && me.turnedCount === 0;
+        // Slain & living Humans/Hunters who were NOT Turned or Zombies win with Town!
+        didWin =
+          !me.isZombie &&
+          (me.role === 'human' || me.role === 'hunter') &&
+          me.turnedCount === 0;
       }
     }
     setEffectQueue((q) => [
@@ -550,6 +586,7 @@ export default function App() {
         event={phaseAnimQueue[0] || null}
         isRevenantDeck={Boolean(client.gameState?.myIsRisenRevenant)}
         isGhostDeck={Boolean(client.gameState?.ghostEnabled && client.gameState?.myIsGhost)}
+        isZombieDeck={Boolean(client.gameState?.myIsZombie)}
         onFinished={handleFinishPhaseAnim}
       />
 

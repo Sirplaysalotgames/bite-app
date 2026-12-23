@@ -4,6 +4,7 @@ import { BiteCardId, Role, RoleDistribution } from './types';
 export const CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/card_back.png');
 export const REVENANT_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/revenant_card_back.jpg');
 export const GHOST_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/ghost_card_back.jpg');
+export const ZOMBIE_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/zombie_card_back.png');
 export const ROLE_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/role_card_back.jpg');
 export const PARLOR_BG_IMAGE: ImageSourcePropType = require('../assets/images/parlor_bg.jpg');
 export const BITE_LOGO_IMAGE: ImageSourcePropType = require('../assets/images/bite_logo.png');
@@ -78,6 +79,27 @@ const CARD_IMG_GHOST_RAGE: ImageSourcePropType = require('../assets/cards/ghost_
 const CARD_IMG_GHOST_REVELATION: ImageSourcePropType = require('../assets/cards/ghost_revelation.png');
 const CARD_IMG_GHOST_TERROR: ImageSourcePropType = require('../assets/cards/ghost_terror.png');
 
+// Necromancer Expansion artwork (red-border main-deck Sigil + black-deck Zombie cards)
+const CARD_IMG_SIGIL: ImageSourcePropType = require('../assets/cards/sigil.jpg');
+const CARD_IMG_DISINTEGRATION: ImageSourcePropType = require('../assets/cards/disintegration.jpg');
+const CARD_IMG_HUNGER: ImageSourcePropType = require('../assets/cards/hunger.jpg');
+const CARD_IMG_INFECT: ImageSourcePropType = require('../assets/cards/infect.jpg');
+const CARD_IMG_PROTECT: ImageSourcePropType = require('../assets/cards/protect.jpg');
+const CARD_IMG_REGENERATE: ImageSourcePropType = require('../assets/cards/regenerate.jpg');
+
+// White-bordered Zombie Deck variants of shared cards
+const CARD_IMG_ZMB_DODGE: ImageSourcePropType = require('../assets/cards/zmb_dodge.jpg');
+const CARD_IMG_ZMB_SIGIL: ImageSourcePropType = require('../assets/cards/zmb_sigil.jpg');
+const CARD_IMG_ZMB_TERROR: ImageSourcePropType = require('../assets/cards/zmb_terror.jpg');
+const CARD_IMG_ZMB_WOUND: ImageSourcePropType = require('../assets/cards/zmb_wound.jpg');
+
+export const ZOMBIE_VARIANT_IMAGES: Partial<Record<BiteCardId, ImageSourcePropType>> = {
+  dodge: CARD_IMG_ZMB_DODGE,
+  sigil: CARD_IMG_ZMB_SIGIL,
+  terror: CARD_IMG_ZMB_TERROR,
+  wound: CARD_IMG_ZMB_WOUND,
+};
+
 export const REVENANT_VARIANT_IMAGES: Partial<Record<BiteCardId, ImageSourcePropType>> = {
   cure: CARD_IMG_REV_CURE,
   heal: CARD_IMG_REV_HEAL,
@@ -101,8 +123,14 @@ export const GHOST_VARIANT_IMAGES: Partial<Record<BiteCardId, ImageSourcePropTyp
 
 export function getCardImage(
   cardId: BiteCardId,
-  options?: { isRevenantDeck?: boolean; isGhostDeck?: boolean; cardUid?: string }
+  options?: { isRevenantDeck?: boolean; isGhostDeck?: boolean; isZombieDeck?: boolean; cardUid?: string }
 ): ImageSourcePropType | undefined {
+  const useZombie =
+    Boolean(options?.isZombieDeck) ||
+    Boolean(options?.cardUid && options.cardUid.startsWith('zmb_'));
+  if (useZombie && ZOMBIE_VARIANT_IMAGES[cardId]) {
+    return ZOMBIE_VARIANT_IMAGES[cardId];
+  }
   const useGhost =
     Boolean(options?.isGhostDeck) ||
     Boolean(options?.cardUid && options.cardUid.startsWith('ghost_'));
@@ -122,6 +150,7 @@ const ROLE_IMG_HUMAN: ImageSourcePropType = require('../assets/cards/role_human.
 const ROLE_IMG_HUNTER: ImageSourcePropType = require('../assets/cards/role_hunter.jpg');
 const ROLE_IMG_VAMPIRE: ImageSourcePropType = require('../assets/cards/role_vampire.jpg');
 const ROLE_IMG_REVENANT: ImageSourcePropType = require('../assets/cards/role_revenant.jpg');
+const ROLE_IMG_NECROMANCER: ImageSourcePropType = require('../assets/cards/role_necromancer.jpg');
 
 export interface CardDef {
   id: BiteCardId;
@@ -834,6 +863,97 @@ export const CARD_DEFS: Record<BiteCardId, CardDef> = {
     allowSelf: false,
     fullCardImage: CARD_IMG_TRUTH,
   },
+  // Necromancer Expansion cards
+  sigil: {
+    id: 'sigil',
+    name: 'Sigil',
+    count: 6,
+    timing: 'Keep Up',
+    orderLabel: 'Status',
+    category: 'Status',
+    accent: '#C42336',
+    badge: 'RISE ZOMBIE',
+    glyph: '🔯',
+    summary: 'If you die holding this, become a Zombie.',
+    detail: 'Keep face-up. If you die while bearing this card (and the Necromancer is alive), you become a Zombie and play from the black Zombie deck. Can be removed with Holy Water.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_SIGIL,
+  },
+  disintegration: {
+    id: 'disintegration',
+    name: 'Disintegration',
+    count: 1,
+    timing: 'Instant',
+    orderLabel: '3rd (Face Up)',
+    category: 'Attack',
+    accent: '#68B852',
+    badge: 'FACE UP • 3 WND',
+    glyph: '💥',
+    summary: 'Played face-up! Take 3 preventable wounds; sender Zombie dies.',
+    detail: 'Must be played face up. Receiver takes 3 wound tokens (preventable individually like normal wounds). The Zombie who played this card dies.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_DISINTEGRATION,
+  },
+  hunger: {
+    id: 'hunger',
+    name: 'Hunger',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#8D8D8D',
+    badge: '3RD • +2 WND',
+    glyph: '🧟',
+    summary: 'Target takes 2 Wound tokens.',
+    detail: 'Resolves at the same time as healing and defensive cards, before Stakes.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_HUNGER,
+  },
+  infect: {
+    id: 'infect',
+    name: 'Infect',
+    count: 12,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#8CB84A',
+    badge: '1 WND • 3=ZMB',
+    glyph: '🦠',
+    summary: '1 preventable Wound; if not prevented, keep face-up. At 3, become Zombie.',
+    detail: 'Resolves like a regular Wound. If not prevented, keep it face-up. If you ever have 3 or more in front of you, discard them, die, and become a Zombie on the Necromancer team.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_INFECT,
+  },
+  protect: {
+    id: 'protect',
+    name: 'Protect',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Defense',
+    accent: '#9C8CC4',
+    badge: '3RD • GUARD',
+    glyph: '🛡️',
+    summary: 'Take 1 incoming wound for another player.',
+    detail: 'If you receive this card, you MUST choose another player and take one of their incoming wounds for the current round.',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_PROTECT,
+  },
+  regenerate: {
+    id: 'regenerate',
+    name: 'Regenerate',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Healing',
+    accent: '#59B07C',
+    badge: '3RD • HEAL 2',
+    glyph: '💚',
+    summary: 'Remove/prevent 2 Wound or Bite tokens.',
+    detail: 'Resolves with normal Heal cards. Blocked if Cursed or Poisoned.',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_REGENERATE,
+  },
 };
 
 export const ALL_CARD_IDS: BiteCardId[] = [
@@ -915,6 +1035,30 @@ export interface RoleDef {
   image?: ImageSourcePropType;
 }
 
+export const ZOMBIE_CARD_COUNTS: Partial<Record<BiteCardId, number>> = {
+  disintegration: 1,
+  dodge: 2,
+  hunger: 2,
+  infect: 12,
+  protect: 2,
+  regenerate: 2,
+  sigil: 2,
+  terror: 2,
+  wound: 3,
+};
+
+export const ZOMBIE_CARD_IDS: BiteCardId[] = [
+  'disintegration',
+  'dodge',
+  'hunger',
+  'infect',
+  'protect',
+  'regenerate',
+  'sigil',
+  'terror',
+  'wound',
+];
+
 export const ROLE_DEFS: Record<Role, RoleDef> = {
   vampire: {
     id: 'vampire',
@@ -955,6 +1099,16 @@ export const ROLE_DEFS: Record<Role, RoleDef> = {
     tagline: 'Restless Dead (Expansion)',
     goal: 'Die once (3 wounds) to rise with your own deck, then kill the player holding your Remains.',
     image: ROLE_IMG_REVENANT,
+  },
+  necromancer: {
+    id: 'necromancer',
+    name: 'Necromancer',
+    emoji: '💀',
+    accent: '#D98E2B',
+    bg: 'rgba(58, 38, 12, 0.45)',
+    tagline: 'Master of the Dead (Expansion)',
+    goal: 'Kill or turn all other players into Zombies (5 wounds to kill; when you die, all Zombies die).',
+    image: ROLE_IMG_NECROMANCER,
   },
 };
 

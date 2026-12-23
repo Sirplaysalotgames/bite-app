@@ -81,6 +81,7 @@ export function chooseBotPlayAssignments(bot, room) {
     const enemies = available.filter((p) => p.id !== bot.id && !allyIds.has(p.id));
     const isHelpful =
       card.cardId === 'heal' ||
+      card.cardId === 'regenerate' ||
       card.cardId === 'dodge' ||
       card.cardId === 'garlic' ||
       card.cardId === 'bible' ||
@@ -152,6 +153,11 @@ export function chooseBotPromptAnswer(prompt, player, room) {
   if (prompt.type === 'choose_fright_discard') {
     const first = prompt.options?.[0];
     return first ? { cardUid: first.uid } : { skip: true };
+  }
+
+  if (prompt.type === 'choose_protect_target') {
+    const opts = prompt.options || [];
+    return opts[0] ? { targetId: opts[0].uid } : { skip: true };
   }
 
   if (prompt.type === 'choose_feed_save') {

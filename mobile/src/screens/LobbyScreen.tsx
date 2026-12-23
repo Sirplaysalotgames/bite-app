@@ -20,7 +20,11 @@ interface LobbyScreenProps {
   onAddBot: () => void;
   onRemoveBot: (botId: string) => void;
   onSetTimer: (seconds: number) => void;
-  onSetExpansion: (payload: { revenantEnabled?: boolean; ghostEnabled?: boolean }) => void;
+  onSetExpansion: (payload: {
+    revenantEnabled?: boolean;
+    ghostEnabled?: boolean;
+    necromancerEnabled?: boolean;
+  }) => void;
   onStartGame: () => void;
   onLeave: () => void;
   onOpenRules: () => void;
@@ -132,6 +136,11 @@ export function LobbyScreen({
                   <Text style={styles.distText}>🪦 {dist.revenants} Revenant</Text>
                 </View>
               )}
+              {(dist.necromancers || 0) > 0 && (
+                <View style={[styles.distPill, { borderColor: '#D98E2B' }]}>
+                  <Text style={styles.distText}>💀 {dist.necromancers} Necromancer</Text>
+                </View>
+              )}
             </View>
           ) : (
             <Text style={styles.distWait}>
@@ -196,6 +205,36 @@ export function LobbyScreen({
           >
             <Text style={[styles.expansionToggleText, gameState.ghostEnabled && { color: '#10141C' }]}>
               {gameState.ghostEnabled ? 'ON' : 'OFF'}
+            </Text>
+          </View>
+        </Pressable>
+
+        {/* Optional Necromancer Expansion Toggle */}
+        <Pressable
+          disabled={!gameState.isHost}
+          onPress={() => onSetExpansion({ necromancerEnabled: !gameState.necromancerEnabled })}
+          style={[
+            styles.expansionCard,
+            { borderColor: 'rgba(217, 142, 43, 0.4)', backgroundColor: 'rgba(24, 16, 8, 0.72)' },
+            gameState.necromancerEnabled && styles.necroExpansionCardOn,
+          ]}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.expansionTitle, { color: '#F0B65E' }]}>
+              💀 NECROMANCER EXPANSION {gameState.necromancerEnabled ? '• ON' : '• OFF'}
+            </Text>
+            <Text style={styles.expansionSub}>
+              Replaces 1 Human with the Necromancer (5 wounds), adds 6 Sigils to main deck, &amp; unlocks the 28-card black Zombie Deck (4+ players with Revenant).
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.expansionToggle,
+              gameState.necromancerEnabled && styles.necroExpansionToggleOn,
+            ]}
+          >
+            <Text style={[styles.expansionToggleText, gameState.necromancerEnabled && { color: '#120A04' }]}>
+              {gameState.necromancerEnabled ? 'ON' : 'OFF'}
             </Text>
           </View>
         </Pressable>
@@ -444,6 +483,14 @@ const styles = StyleSheet.create({
   ghostExpansionToggleOn: {
     borderColor: '#FFFFFF',
     backgroundColor: '#E5E9F0',
+  },
+  necroExpansionCardOn: {
+    backgroundColor: 'rgba(72, 46, 12, 0.5)',
+    borderColor: '#D98E2B',
+  },
+  necroExpansionToggleOn: {
+    borderColor: '#FFD28A',
+    backgroundColor: '#D98E2B',
   },
   expansionTitle: {
     fontFamily: FONTS.display,

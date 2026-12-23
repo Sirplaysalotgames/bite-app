@@ -1,4 +1,4 @@
-export type Role = 'human' | 'hunter' | 'vampire' | 'revenant';
+export type Role = 'human' | 'hunter' | 'vampire' | 'revenant' | 'necromancer';
 
 export type BiteCardId =
   | 'bait'
@@ -48,7 +48,14 @@ export type BiteCardId =
   | 'knocked_out'
   | 'madness'
   | 'seeing_things'
-  | 'truth';
+  | 'truth'
+  // Necromancer Expansion cards
+  | 'sigil'
+  | 'disintegration'
+  | 'hunger'
+  | 'infect'
+  | 'protect'
+  | 'regenerate';
 
 export type GamePhase =
   | 'lobby'
@@ -83,6 +90,7 @@ export interface RoleDistribution {
   hunters: number;
   humans: number;
   revenants?: number;
+  necromancers?: number;
 }
 
 export interface PlayerView {
@@ -95,6 +103,7 @@ export interface PlayerView {
   isAlly: boolean;
   connected: boolean;
   alive: boolean;
+  isZombie?: boolean;
   isGhost?: boolean;
   knockedOut?: boolean;
   wounds: number;
@@ -118,6 +127,7 @@ export interface PlayerView {
 export interface PromptOption {
   uid: string;
   cardId: BiteCardId;
+  name?: string;
 }
 
 export interface ActionPrompt {
@@ -137,7 +147,8 @@ export interface ActionPrompt {
     | 'choose_blood_lust_target'
     | 'choose_rage_targets'
     | 'choose_seeing_things_target'
-    | 'choose_fright_discard';
+    | 'choose_fright_discard'
+    | 'choose_protect_target';
   playerId: string;
   actingPlayerId?: string;
   possessedTargetName?: string | null;
@@ -216,6 +227,7 @@ export interface FinalPlayerSummary {
   name: string;
   crest: string;
   role: Role;
+  isZombie?: boolean;
   turnedCount: number;
   isTurnedHunter: boolean;
   curedOriginal: boolean;
@@ -226,7 +238,7 @@ export interface FinalPlayerSummary {
 }
 
 export interface FinalResults {
-  winner: 'vampires' | 'town' | 'turned_hunter' | 'revenant' | 'draw';
+  winner: 'vampires' | 'town' | 'turned_hunter' | 'revenant' | 'necromancer' | 'draw';
   title: string;
   subtitle: string;
   roundsPlayed: number;
@@ -269,6 +281,21 @@ export interface GhostRevivedNotice {
   reviverName: string;
 }
 
+export interface ZombieNotice {
+  playerId: string;
+  playerName: string;
+  crest: string;
+  reason: string;
+}
+
+export interface DisintegrationNotice {
+  senderId: string | null;
+  senderName: string;
+  targetId: string;
+  targetName: string;
+  cardUid: string;
+}
+
 export interface PossessedTargetView {
   id: string;
   name: string;
@@ -289,6 +316,8 @@ export interface GameStateView {
   revenantDeckRemaining?: number;
   ghostEnabled?: boolean;
   ghostDeckRemaining?: number;
+  necromancerEnabled?: boolean;
+  zombieDeckRemaining?: number;
   daylightActive: boolean;
   roundPeaceCount: number;
   roundHolyWaterReveals: HolyWaterRevealNotice[];
@@ -298,6 +327,8 @@ export interface GameStateView {
   roundRemainsFoundNotices?: RemainsFoundNotice[];
   roundTruthReveals?: TruthRevealNotice[];
   roundGhostRevivedNotices?: GhostRevivedNotice[];
+  roundZombieNotices?: ZombieNotice[];
+  roundDisintegrationNotices?: DisintegrationNotice[];
   passLeftTargetName: string | null;
   passFromName?: string | null;
   minPlayers: number;
@@ -310,6 +341,7 @@ export interface GameStateView {
   isHost: boolean;
   myRole: Role | null;
   myIsRisenRevenant?: boolean;
+  myIsZombie?: boolean;
   myIsGhost?: boolean;
   myKnockedOut?: boolean;
   myPossessedBy?: string | null;

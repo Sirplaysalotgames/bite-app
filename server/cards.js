@@ -11,6 +11,8 @@ export const HUNTER_LETHAL_WOUNDS = 4;
 export const VAMPIRE_STAKE_WOUNDS = 3;
 export const TURNED_HUNTER_STAKE_WOUNDS = 4;
 export const REVENANT_FINAL_WOUNDS = 3;
+export const NECROMANCER_LETHAL_WOUNDS = 5;
+export const ZOMBIE_LETHAL_WOUNDS = 4;
 
 export const CARD_DEFS = {
   bait: {
@@ -715,7 +717,118 @@ export const ALL_CARD_DEFS = {
   ...CARD_DEFS,
   ...REVENANT_CARD_DEFS,
   ...GHOST_CARD_DEFS,
+  sigil: {
+    id: 'sigil',
+    name: 'Sigil',
+    count: 6,
+    timing: 'Keep Up',
+    order: 1,
+    category: 'Status',
+    accent: '#C42336',
+    badge: 'RISE ZOMBIE',
+    glyph: '🔯',
+    summary: 'If you die holding this, become a Zombie on the Necromancer team.',
+    detail:
+      'Keep face-up. If you die while bearing this card (and the Necromancer is alive), you become a Zombie and play from the black Zombie deck. Can be removed with Holy Water.',
+    storeMode: 'keep_up',
+    allowSelf: false,
+  },
+  disintegration: {
+    id: 'disintegration',
+    name: 'Disintegration',
+    count: 1,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#68B852',
+    badge: 'FACE UP • 3 WND',
+    glyph: '💥',
+    summary: 'Played face up! Take 3 wounds (preventable); sender Zombie dies.',
+    detail:
+      'Must be played face up. Receiver takes 3 wound tokens (preventable individually like normal wounds). The Zombie who played this card dies.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  hunger: {
+    id: 'hunger',
+    name: 'Hunger',
+    count: 2,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#8D8D8D',
+    badge: '3RD • +2 WND',
+    glyph: '🧟',
+    summary: 'Target takes 2 Wound tokens.',
+    detail: 'Resolves at the same time as healing and defensive cards, before Stakes.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  infect: {
+    id: 'infect',
+    name: 'Infect',
+    count: 12,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#8CB84A',
+    badge: '1 WND • 3=ZMB',
+    glyph: '🦠',
+    summary: '1 preventable Wound; if not prevented, keep face-up. At 3, become a Zombie!',
+    detail:
+      'Resolves like a regular Wound. If not prevented, keep it face-up. If you ever have 3 or more in front of you, discard them, die, and become a Zombie on the Necromancer team.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  protect: {
+    id: 'protect',
+    name: 'Protect',
+    count: 2,
+    timing: 'Instant',
+    order: 3,
+    category: 'Defense',
+    accent: '#9C8CC4',
+    badge: '3RD • GUARD',
+    glyph: '🛡️',
+    summary: 'Choose another player and take 1 of their incoming wounds this round.',
+    detail: 'If you receive this card, you MUST choose another player and take one of their incoming wounds for the current round.',
+    storeMode: 'instant',
+    allowSelf: true,
+  },
+  regenerate: {
+    id: 'regenerate',
+    name: 'Regenerate',
+    count: 2,
+    timing: 'Instant',
+    order: 3,
+    category: 'Healing',
+    accent: '#59B07C',
+    badge: '3RD • HEAL 2',
+    glyph: '💚',
+    summary: 'Remove/prevent any combination of 2 Wound or Bite tokens.',
+    detail: 'Resolves with normal Heal cards. Blocked if Cursed or Poisoned.',
+    storeMode: 'instant',
+    allowSelf: true,
+  },
 };
+
+// Exact 28-card Zombie Deck counts (Necromancer Expansion)
+export const ZOMBIE_DECK_COUNTS = {
+  disintegration: 1,
+  dodge: 2,
+  hunger: 2,
+  infect: 12,
+  protect: 2,
+  regenerate: 2,
+  sigil: 2,
+  terror: 2,
+  wound: 3,
+};
+
+export const EXPECTED_ZOMBIE_DECK_TOTAL = Object.values(ZOMBIE_DECK_COUNTS).reduce(
+  (sum, c) => sum + c,
+  0
+); // 28
 
 // Exact 35-card Ghost Expansion deck (official counts)
 export const GHOST_DECK_COUNTS = {
@@ -768,15 +881,22 @@ export const EXPECTED_REVENANT_DECK_TOTAL = Object.values(REVENANT_DECK_COUNTS).
   0
 ); // 47
 
-export function getRoleDistribution(playerCount, revenantEnabled = false) {
+export function getRoleDistribution(
+  playerCount,
+  revenantEnabled = false,
+  necromancerEnabled = false
+) {
   const base = ROLE_DISTRIBUTION[playerCount];
   if (!base) return null;
-  if (!revenantEnabled) return { ...base, revenants: 0 };
+  const rev = revenantEnabled ? 1 : 0;
+  // Rulebook: Revenant and Necromancer cannot be used together in a 3-player game!
+  const nec = necromancerEnabled && !(revenantEnabled && playerCount < 4) ? 1 : 0;
   return {
     vampires: base.vampires,
     hunters: base.hunters,
-    humans: Math.max(0, base.humans - 1),
-    revenants: 1,
+    humans: Math.max(0, base.humans - rev - nec),
+    revenants: rev,
+    necromancers: nec,
   };
 }
 
@@ -789,8 +909,12 @@ export function shuffle(arr) {
   return copy;
 }
 
-export function assignSecretRoles(playerCount, revenantEnabled = false) {
-  const dist = getRoleDistribution(playerCount, revenantEnabled);
+export function assignSecretRoles(
+  playerCount,
+  revenantEnabled = false,
+  necromancerEnabled = false
+) {
+  const dist = getRoleDistribution(playerCount, revenantEnabled, necromancerEnabled);
   if (!dist) {
     throw new Error(`Unsupported player count: ${playerCount}. Bite requires 3–10 players.`);
   }
@@ -799,6 +923,7 @@ export function assignSecretRoles(playerCount, revenantEnabled = false) {
     ...Array(dist.hunters).fill('hunter'),
     ...Array(dist.humans).fill('human'),
     ...Array(dist.revenants || 0).fill('revenant'),
+    ...Array(dist.necromancers || 0).fill('necromancer'),
   ];
   return shuffle(pool);
 }
@@ -818,7 +943,7 @@ export function createExactDeck() {
   return shuffle(deck);
 }
 
-export function createMainDeck(revenantEnabled = false) {
+export function createMainDeck(revenantEnabled = false, necromancerEnabled = false) {
   const deck = [];
   for (const def of Object.values(CARD_DEFS)) {
     const extra = revenantEnabled && def.id === 'daylight' ? 4 : 0;
@@ -826,6 +951,27 @@ export function createMainDeck(revenantEnabled = false) {
       deck.push({
         uid: `${def.id}_${uidCounter++}`,
         cardId: def.id,
+      });
+    }
+  }
+  if (necromancerEnabled) {
+    for (let i = 0; i < 6; i++) {
+      deck.push({
+        uid: `sigil_${uidCounter++}`,
+        cardId: 'sigil',
+      });
+    }
+  }
+  return shuffle(deck);
+}
+
+export function createZombieDeck() {
+  const deck = [];
+  for (const [cardId, count] of Object.entries(ZOMBIE_DECK_COUNTS)) {
+    for (let i = 0; i < count; i++) {
+      deck.push({
+        uid: `zmb_${cardId}_${uidCounter++}`,
+        cardId,
       });
     }
   }
@@ -873,24 +1019,31 @@ export function isRisenRevenant(player) {
   );
 }
 
+export function isZombie(player) {
+  return Boolean(player?.isZombie);
+}
+
 export function isTurnedHunter(player) {
+  if (player.isZombie || player.role === 'necromancer') return false;
   return player.role === 'hunter' && (player.turnedCount || 0) > 0;
 }
 
 export function isVampireNow(player) {
+  if (player.isZombie || player.role === 'necromancer' || player.role === 'revenant') return false;
   if (player.role === 'vampire') return true;
-  if (player.role === 'revenant') return false;
   return (player.turnedCount || 0) > 0;
 }
 
 /**
  * Returns the team this player currently belongs to:
+ * - 'necromancer': Necromancer and all Zombies (and Zombie Ghosts!)
  * - 'revenant': Revenant (solo team — wins by dying once, then killing the Remains holder)
  * - 'turned_hunter': solo team (must kill ALL Humans and ALL Vampires!)
  * - 'vampires': Original Vampires (including Cured Original Vampires) and Turned Humans
  * - 'town': Humans and non-Turned Hunters
  */
 export function getTeamNow(player) {
+  if (player.role === 'necromancer' || player.isZombie) return 'necromancer';
   if (player.role === 'revenant') return 'revenant';
   if (isTurnedHunter(player)) return 'turned_hunter';
   if (player.role === 'vampire' || (player.turnedCount || 0) > 0) return 'vampires';
@@ -898,6 +1051,7 @@ export function getTeamNow(player) {
 }
 
 export function isMortalNow(player) {
+  if (player.isZombie || player.role === 'necromancer') return true;
   if (player.role === 'revenant') return !player.revenantRisen;
   if (isTurnedHunter(player)) return false;
   if (player.role === 'human' || player.role === 'hunter') {
@@ -908,6 +1062,8 @@ export function isMortalNow(player) {
 }
 
 export function getMortalLethalThreshold(player) {
+  if (player.role === 'necromancer') return NECROMANCER_LETHAL_WOUNDS;
+  if (player.isZombie) return ZOMBIE_LETHAL_WOUNDS;
   return player.role === 'hunter' ? HUNTER_LETHAL_WOUNDS : HUMAN_LETHAL_WOUNDS;
 }
 

@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ALL_CARD_IDS, CARD_DEFS, GHOST_CARD_COUNTS, GHOST_CARD_IDS, REVENANT_CARD_IDS, ROLE_DEFS, ROLE_TABLE } from '../cards';
+import { ALL_CARD_IDS, CARD_DEFS, GHOST_CARD_COUNTS, GHOST_CARD_IDS, REVENANT_CARD_IDS, ROLE_DEFS, ROLE_TABLE, ZOMBIE_CARD_COUNTS, ZOMBIE_CARD_IDS } from '../cards';
 import { COLORS, FONTS } from '../theme';
 import { GameCard } from './GameCard';
 
@@ -19,7 +19,7 @@ interface RulesModalProps {
   onClose: () => void;
 }
 
-type CodexTab = 'base' | 'revenant' | 'ghost';
+type CodexTab = 'base' | 'revenant' | 'ghost' | 'necromancer';
 
 export function RulesModal({ visible, onClose }: RulesModalProps) {
   const insets = useSafeAreaInsets();
@@ -44,7 +44,9 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
                   ? '27 Unique Cards • 105-Card Deck • 3–10 Players'
                   : tab === 'revenant'
                     ? 'Optional Expansion • 47-Card Revenant Deck'
-                    : 'Optional Expansion • 35-Card Ghost Deck'}
+                    : tab === 'ghost'
+                      ? 'Optional Expansion • 35-Card Ghost Deck'
+                      : 'Optional Expansion • 28-Card Zombie Deck'}
               </Text>
             </View>
             <Pressable onPress={onClose} style={styles.closeBtn}>
@@ -75,6 +77,14 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
             >
               <Text style={[styles.tabText, tab === 'ghost' && { color: '#FFFFFF' }]}>
                 GHOST
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => switchTab('necromancer')}
+              style={[styles.tabBtn, tab === 'necromancer' && styles.tabBtnNecroActive]}
+            >
+              <Text style={[styles.tabText, tab === 'necromancer' && { color: '#F0B65E' }]}>
+                NECRO
               </Text>
             </Pressable>
           </View>
@@ -256,6 +266,67 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
             })}
               </>
             )}
+
+            {tab === 'necromancer' && (
+              <>
+            <Text style={styles.sectionLabel}>
+              NECROMANCER EXPANSION (OPTIONAL)
+            </Text>
+            <View style={[styles.roleRow, { backgroundColor: ROLE_DEFS.necromancer.bg, borderColor: ROLE_DEFS.necromancer.accent }]}>
+              {ROLE_DEFS.necromancer.image && (
+                <View style={[styles.roleCardWrap, { borderColor: ROLE_DEFS.necromancer.accent }]}>
+                  <Image source={ROLE_DEFS.necromancer.image} style={styles.roleCardImg} resizeMode="contain" />
+                </View>
+              )}
+              <View style={styles.cardMeta}>
+                <Text style={[styles.roleName, { color: ROLE_DEFS.necromancer.accent }]}>{ROLE_DEFS.necromancer.name}</Text>
+                <Text style={styles.cardDetail}>{ROLE_DEFS.necromancer.goal}</Text>
+              </View>
+            </View>
+            <View style={[styles.howBox, { borderColor: 'rgba(217, 142, 43, 0.45)', backgroundColor: 'rgba(58, 38, 12, 0.28)' }]}>
+              <Text style={styles.howBody}>
+                • Replaces <Text style={styles.gold}>1 Human</Text> with the <Text style={styles.gold}>Necromancer</Text> (needs 4+ players with Revenant), adds <Text style={styles.gold}>6 Sigils</Text> (red border) to main deck, &amp; adds the <Text style={styles.gold}>28-card black Zombie Deck</Text>.{'\n'}
+                • <Text style={styles.gold}>Zombies:</Text> Any player (except Necromancer/Revenant) who dies with a <Text style={styles.gold}>Sigil</Text> OR gets <Text style={styles.gold}>3 unprevented Infect</Text> cards becomes a Zombie (4 wounds to kill; draw 3, play 2, discard 3rd — no passing). Takes precedence over becoming a Ghost.{'\n'}
+                • <Text style={styles.gold}>Necromancer:</Text> 5 wounds to kill, plays from main deck, immune to turning Vampire/Zombie. If slain, <Text style={styles.gold}>all Zombies die</Text> and no new Zombies can be made.{'\n'}
+                • <Text style={styles.gold}>Ghost interplay:</Text> Slain Zombies become Ghosts on the Necromancer team (revert to original role if revived). Slain Necromancer returns as Necromancer if revived.
+              </Text>
+            </View>
+            <View style={[styles.cardRow, { borderColor: 'rgba(196, 35, 54, 0.45)' }]}>
+              <GameCard cardId="sigil" size="mini" />
+              <View style={styles.cardMeta}>
+                <View style={styles.cardNameRow}>
+                  <Text style={styles.cardName}>
+                    Sigil (Main Deck) <Text style={styles.countTag}>×6</Text>
+                  </Text>
+                  <Text style={[styles.cardBadge, { borderColor: '#C42336', color: '#F07382' }]}>
+                    Keep Up
+                  </Text>
+                </View>
+                <Text style={styles.cardDetail}>{CARD_DEFS.sigil.detail}</Text>
+              </View>
+            </View>
+            <Text style={[styles.sectionLabel, { marginTop: 6 }]}>ZOMBIE DECK (28 CARDS)</Text>
+            {ZOMBIE_CARD_IDS.map((id) => {
+              const def = CARD_DEFS[id];
+              return (
+                <View key={`zmb_codex_${id}`} style={[styles.cardRow, { borderColor: 'rgba(217, 142, 43, 0.32)' }]}>
+                  <GameCard cardId={id} size="mini" isZombieDeck />
+                  <View style={styles.cardMeta}>
+                    <View style={styles.cardNameRow}>
+                      <Text style={styles.cardName}>
+                        {def.name} <Text style={styles.countTag}>×{ZOMBIE_CARD_COUNTS[id] || 1}</Text>
+                      </Text>
+                      <Text style={[styles.cardBadge, { borderColor: '#D98E2B', color: '#F0B65E' }]}>
+                        {def.timing}
+                      </Text>
+                    </View>
+                    <Text style={styles.cardDetail}>{def.detail}</Text>
+                  </View>
+                </View>
+              );
+            })}
+              </>
+            )}
           </ScrollView>
 
           <Pressable onPress={onClose} style={styles.doneBtn}>
@@ -339,6 +410,10 @@ const styles = StyleSheet.create({
   tabBtnGhostActive: {
     borderColor: '#FFFFFF',
     backgroundColor: 'rgba(229, 233, 240, 0.22)',
+  },
+  tabBtnNecroActive: {
+    borderColor: '#D98E2B',
+    backgroundColor: 'rgba(72, 46, 12, 0.5)',
   },
   tabText: {
     fontFamily: FONTS.display,
