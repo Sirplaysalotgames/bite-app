@@ -2164,7 +2164,9 @@ export class GameManager {
         const removed = removeKeepDownByUid(player, choice.cardUid);
         if (removed) {
           this.discardCard(room, removed);
-          const projectedWounds = player.wounds + Math.max(0, b.wounds - b.dodgeInstants);
+          const netWoundsBefore = Math.max(0, b.wounds - b.dodgeInstants);
+          const netBitesBefore = Math.max(0, b.bites - b.garlicInstants);
+          const projectedWounds = player.wounds + netWoundsBefore;
           const stakeIsLethal = stakeCountsAsLethalStake(player, projectedWounds);
 
           if (removed.cardId === 'mist_form' && b.stakes > 0 && !room.daylightActive) {
@@ -2172,7 +2174,7 @@ export class GameManager {
             b.blockedStakes += 1;
             room.roundEvents.push(`🌫️ ${player.name} used Mist Form to evade a Stake!`);
           } else if (removed.cardId === 'padding') {
-            if (b.wounds > 0) {
+            if (netWoundsBefore > 0) {
               b.wounds -= 1;
               b.blockedWounds += 1;
               room.roundEvents.push(`🛡️ ${player.name} used Padding to block 1 Wound!`);
@@ -2180,13 +2182,17 @@ export class GameManager {
               b.stakes -= 1;
               b.blockedWounds += 1;
               room.roundEvents.push(`🛡️ ${player.name} used Padding to block a non-lethal Stake!`);
+            } else if (b.wounds > 0) {
+              b.wounds -= 1;
+              b.blockedWounds += 1;
+              room.roundEvents.push(`🛡️ ${player.name} used Padding to block 1 Wound!`);
             }
           } else if (removed.cardId === 'cross' && b.bites > 0) {
             b.bites -= 1;
             b.blockedBites += 1;
             room.roundEvents.push(`✝️ ${player.name} used Cross to block 1 Bite!`);
           } else if (removed.cardId === 'bible') {
-            if (b.wounds > 0) {
+            if (netWoundsBefore > 0) {
               b.wounds -= 1;
               b.blockedWounds += 1;
               room.roundEvents.push(`📖 ${player.name} used Bible to block 1 Wound!`);
@@ -2194,11 +2200,56 @@ export class GameManager {
               b.stakes -= 1;
               b.blockedWounds += 1;
               room.roundEvents.push(`📖 ${player.name} used Bible to block a non-lethal Stake!`);
+            } else if (netBitesBefore > 0) {
+              b.bites -= 1;
+              b.blockedBites += 1;
+              room.roundEvents.push(`📖 ${player.name} used Bible to block 1 Bite!`);
+            } else if (b.wounds > 0) {
+              b.wounds -= 1;
+              b.blockedWounds += 1;
+              room.roundEvents.push(`📖 ${player.name} used Bible to block 1 Wound!`);
             } else if (b.bites > 0) {
               b.bites -= 1;
               b.blockedBites += 1;
               room.roundEvents.push(`📖 ${player.name} used Bible to block 1 Bite!`);
             }
+          }
+
+          // Re-prompt if player still faces unblocked attacks AND holds another eligible defense card!
+          const nextNetWounds = Math.max(0, b.wounds - b.dodgeInstants);
+          const nextNetBites = Math.max(0, b.bites - b.garlicInstants);
+          const nextProjectedWounds = player.wounds + nextNetWounds;
+          const nextIsLethal = stakeCountsAsLethalStake(player, nextProjectedWounds);
+          const nextStakesAsWound = nextIsLethal ? 0 : b.stakes;
+          const nextLethalStakes = nextIsLethal ? b.stakes : 0;
+          const nextDefs = getEligibleDefenseCards(
+            player,
+            {
+              wounds: nextNetWounds,
+              bites: nextNetBites,
+              stakesAsWound: nextStakesAsWound,
+              lethalStakes: nextLethalStakes,
+            },
+            { daylightActive: room.daylightActive, underTerror: player.underTerror }
+          );
+          if (nextDefs.length > 0) {
+            room.pendingPrompts.push({
+              id: crypto.randomUUID(),
+              type: 'choose_defense',
+              playerId: player.id,
+              title: nextLethalStakes > 0 ? 'Lethal STAKE Incoming!' : 'Another Attack Incoming!',
+              subtitle:
+                nextLethalStakes > 0
+                  ? 'This counts as a STAKE — only Mist Form can prevent it!'
+                  : `Still facing ${nextNetWounds} Wound(s), ${nextNetBites} Bite(s), ${nextStakesAsWound} Stake(s as Wound).`,
+              options: nextDefs.map((c) => ({ uid: c.uid, cardId: c.cardId })),
+              incoming: {
+                wounds: nextNetWounds,
+                bites: nextNetBites,
+                stakesAsWound: nextStakesAsWound,
+                lethalStakes: nextLethalStakes,
+              },
+            });
           }
         }
       }

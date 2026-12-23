@@ -1279,4 +1279,65 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(vampPublic.keepUpItems[0]?.uid, 'ghost_cure_o', 'Original Vampire keeps white ghost_cure face-up in Inspector');
 }
 
+// 25. Verify same-round Keep-Down defensive cards (Bible, Padding, Mist Form) + multi-defense re-prompt
+{
+  const gmDef = new GameManager(() => {});
+  const { room: rdf, playerId: hdf } = gmDef.createRoom({ hostName: 'Hum1', crest: '🦇' });
+  gmDef.joinRoom({ code: rdf.code, name: 'Vamp1', crest: '🍷' });
+  gmDef.joinRoom({ code: rdf.code, name: 'Hum2', crest: '🗡️' });
+  gmDef.startGame(rdf.code, hdf);
+  const [h1, v1, h2] = rdf.players;
+  h1.role = 'human'; v1.role = 'vampire'; h2.role = 'human';
+
+  // Case A: Receive Bible + Wound + Revolver (self) + Padding -> blocks BOTH wounds in same round!
+  h1.wounds = 0; h1.keepDown = [];
+  rdf.roundPasses = [
+    { senderId: v1.id, cardUid: 'bib_sr', cardId: 'bible', targetId: h1.id },
+    { senderId: h2.id, cardUid: 'pad_sr', cardId: 'padding', targetId: h1.id },
+    { senderId: v1.id, cardUid: 'wnd_sr', cardId: 'wound', targetId: h1.id },
+    { senderId: h2.id, cardUid: 'rev_sr', cardId: 'revolver', targetId: h1.id },
+  ];
+  gmDef.beginResolutionPipeline(rdf);
+  const revPr = rdf.pendingPrompts.find((pr) => pr.type === 'choose_revolver_target');
+  assert.ok(revPr);
+  gmDef.submitPromptChoice(rdf.code, h1.id, revPr.id, { targetId: h1.id });
+  const defPr1 = rdf.pendingPrompts.find((pr) => pr.type === 'choose_defense' && pr.playerId === h1.id);
+  assert.ok(defPr1, 'Same-round Bible & Padding offered against Wound + Revolver');
+  assert.equal(defPr1.options.length, 2);
+  gmDef.submitPromptChoice(rdf.code, h1.id, defPr1.id, { cardUid: 'bib_sr' });
+  const defPr2 = rdf.pendingPrompts.find((pr) => pr.type === 'choose_defense' && pr.playerId === h1.id);
+  assert.ok(defPr2, 'Re-prompted for 2nd same-round defense card against 2nd incoming wound');
+  gmDef.submitPromptChoice(rdf.code, h1.id, defPr2.id, { cardUid: 'pad_sr' });
+  assert.equal(h1.wounds, 0, 'Both incoming wounds prevented by same-round Bible & Padding');
+
+  // Case B: Bible + Wound + Dodge + Bite -> Bible blocks the unblocked Bite (not the Dodge-blocked Wound)!
+  h1.wounds = 0; h1.biteTokens = 0; h1.keepDown = [];
+  rdf.roundPasses = [
+    { senderId: v1.id, cardUid: 'bib_b2', cardId: 'bible', targetId: h1.id },
+    { senderId: h2.id, cardUid: 'dod_b2', cardId: 'dodge', targetId: h1.id },
+    { senderId: v1.id, cardUid: 'wnd_b2', cardId: 'wound', targetId: h1.id },
+    { senderId: h2.id, cardUid: 'bit_b2', cardId: 'bite', targetId: h1.id },
+  ];
+  gmDef.beginResolutionPipeline(rdf);
+  const defB2 = rdf.pendingPrompts.find((pr) => pr.type === 'choose_defense' && pr.playerId === h1.id);
+  assert.ok(defB2, 'Same-round Bible offered against unblocked Bite');
+  gmDef.submitPromptChoice(rdf.code, h1.id, defB2.id, { cardUid: 'bib_b2' });
+  assert.equal(h1.wounds, 0, 'Dodge blocked Wound');
+  assert.equal(h1.biteTokens, 0, 'Bible smartly blocked unblocked Bite');
+
+  // Case C: Vampire at 3 wounds receives Mist Form + Crossbow (self) -> survives lethal Stake!
+  v1.wounds = 3; v1.keepDown = []; v1.alive = true;
+  rdf.roundPasses = [
+    { senderId: h1.id, cardUid: 'mf_sr', cardId: 'mist_form', targetId: v1.id },
+    { senderId: h2.id, cardUid: 'xb_sr', cardId: 'crossbow', targetId: v1.id },
+  ];
+  gmDef.beginResolutionPipeline(rdf);
+  const xbPr = rdf.pendingPrompts.find((pr) => pr.type === 'choose_crossbow_target');
+  gmDef.submitPromptChoice(rdf.code, v1.id, xbPr.id, { targetId: v1.id });
+  const mfPr = rdf.pendingPrompts.find((pr) => pr.type === 'choose_defense' && pr.playerId === v1.id);
+  assert.ok(mfPr, 'Same-round Mist Form offered against lethal Crossbow Stake');
+  gmDef.submitPromptChoice(rdf.code, v1.id, mfPr.id, { cardUid: 'mf_sr' });
+  assert.equal(v1.alive, true, 'Vampire survived lethal Stake using same-round Mist Form');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');
