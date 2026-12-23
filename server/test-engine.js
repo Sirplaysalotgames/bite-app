@@ -1662,4 +1662,39 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(protAns.targetId, necro.id, 'Zombie Protect prioritizes shielding the Necromancer');
 }
 
+// 29. Horror & Hallucination during pre_resolve never freeze or collide with myCanPreResolve
+{
+  const gmH = new GameManager(() => {});
+  const { room: rh, playerId: hh } = gmH.createRoom({ hostName: 'Host', crest: '🦇' });
+  gmH.joinRoom({ code: rh.code, name: 'P2', crest: '🍷' });
+  gmH.joinRoom({ code: rh.code, name: 'P3', crest: '🗡️' });
+  assert.ok(gmH.setExpansion(rh.code, hh, { revenantEnabled: true }).ok);
+  assert.ok(gmH.startGame(rh.code, hh).ok);
+  const [p1, p2, p3] = rh.players;
+  p1.chosenCards = [{ uid: 'c1', cardId: 'wound' }, { uid: 'c2', cardId: 'heal' }];
+  p2.chosenCards = [{ uid: 'c3', cardId: 'bite' }, { uid: 'c4', cardId: 'dodge' }];
+  p3.chosenCards = [{ uid: 'c5', cardId: 'stake' }, { uid: 'c6', cardId: 'cure' }];
+  p1.keepDown = [{ uid: 'rev_horror_t', cardId: 'horror' }, { uid: 'bait_t', cardId: 'bait' }];
+  rh.phase = 'pre_resolve';
+  rh.preResolveDoneIds = [];
+
+  assert.equal(gmH.getPlayerView(rh, p1.id).myCanPreResolve, true);
+  assert.ok(gmH.triggerKeepDown(rh.code, p1.id, 'horror').ok);
+  const viewDuringHorror = gmH.getPlayerView(rh, p1.id);
+  assert.equal(viewDuringHorror.myCanPreResolve, false, 'PRE-RESOLVE yields while choose_horror_target is active');
+  assert.equal(viewDuringHorror.myPrompts[0]?.type, 'choose_horror_target');
+  assert.equal(viewDuringHorror.myPrompts[0]?.sourceCardUid, 'rev_horror_t');
+
+  // Answer Horror targeting p2 -> p2 loses chosen hand, p1 cleanly returns to remaining Bait trigger!
+  assert.ok(gmH.submitPromptChoice(rh.code, p1.id, viewDuringHorror.myPrompts[0].id, { targetId: p2.id }).ok);
+  assert.equal(p2.chosenCards.length, 0, 'Horror discarded target chosen hand');
+  assert.equal(rh.phase, 'pre_resolve', 'Returns to pre_resolve for remaining Bait');
+  assert.equal(gmH.getPlayerView(rh, p1.id).myCanPreResolve, true, 'PRE-RESOLVE returns cleanly for Bait');
+
+  // Skip remaining Bait -> advances cleanly to play_phase!
+  gmH.skipPreResolve(rh.code, p1.id);
+  assert.equal(rh.phase, 'play_phase', 'Cleanly advances to play_phase after Horror + Bait');
+  assert.equal(p2.pendingPlayAssignments.length, 0, 'Target with discarded hand auto-completes play phase');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

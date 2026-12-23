@@ -1240,9 +1240,18 @@ export function GameTableScreen({
         </View>
       </Modal>
 
-      {/* PRE-RESOLVE TRIGGERS (Bait / Mob / Vervain) */}
-      <Modal visible={gameState.myCanPreResolve && !inspectorOpen && !hasOverlayActive} transparent animationType="fade">
+      {/* UNIFIED PRE-RESOLVE & REACTIVE PROMPT MODAL (single Modal prevents iOS dropping Horror/Hallucination swap!) */}
+      <Modal
+        visible={
+          (Boolean(activePrompt) || gameState.myCanPreResolve) &&
+          !inspectorOpen &&
+          !hasOverlayActive
+        }
+        transparent
+        animationType="fade"
+      >
         <View style={styles.modalBg}>
+          {!activePrompt && gameState.myCanPreResolve && (
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>AFTER SELECTION TRIGGERS</Text>
             <Text style={styles.modalSub}>
@@ -1357,12 +1366,8 @@ export function GameTableScreen({
               </Pressable>
             </View>
           </View>
-        </View>
-      </Modal>
+          )}
 
-      {/* REACTIVE CHOICE PROMPTS (yields cleanly while Table Inspector or overlay is open!) */}
-      <Modal visible={Boolean(activePrompt) && !inspectorOpen && !hasOverlayActive} transparent animationType="fade">
-        <View style={styles.modalBg}>
           {activePrompt && (
             <View style={styles.modalCard}>
               {activePrompt.possessedTargetName && (

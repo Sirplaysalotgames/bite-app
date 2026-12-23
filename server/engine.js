@@ -1153,7 +1153,7 @@ export class GameManager {
   triggerKeepDown(code, playerId, action) {
     const room = this.rooms.get(code);
     if (!room || room.phase !== 'pre_resolve') return { error: 'Not in Keep-Down window.' };
-    const p = room.players.find((pl) => pl.id === playerId && pl.alive);
+    const p = room.players.find((pl) => pl.id === playerId && pl.alive && !pl.knockedOut);
     if (!p) return { error: 'Player not found.' };
 
     if (action === 'bait') {
@@ -1199,12 +1199,14 @@ export class GameManager {
         id: crypto.randomUUID(),
         type: 'choose_hallucination_targets',
         playerId: p.id,
+        sourceCardUid: card.uid,
         title: 'Hallucination!',
         subtitle: 'Choose 2 living players to swap their chosen hands this round.',
       });
       room.roundEvents.push(`🌀 ${p.name} triggered Hallucination!`);
       room.updatedAt = Date.now();
       this.emit(room);
+      this.scheduleBotPromptAnswers(room);
       return { ok: true };
     } else if (action === 'horror') {
       const card = removeKeepDownByType(p, 'horror');
@@ -1214,12 +1216,14 @@ export class GameManager {
         id: crypto.randomUUID(),
         type: 'choose_horror_target',
         playerId: p.id,
+        sourceCardUid: card.uid,
         title: 'Horror!',
         subtitle: 'Choose any living player to discard their entire chosen hand this round.',
       });
       room.roundEvents.push(`😱 ${p.name} triggered Horror!`);
       room.updatedAt = Date.now();
       this.emit(room);
+      this.scheduleBotPromptAnswers(room);
       return { ok: true };
     } else if (action === 'vervain_curse') {
       return this.useVervainRemoveCurse(code, playerId);
@@ -2143,6 +2147,9 @@ export class GameManager {
           room.roundEvents.push(`🌀 Hallucination swapped ${p1.name}'s and ${p2.name}'s chosen hands!`);
         }
       }
+      if (!this.hasPreResolveCard(player) && !room.preResolveDoneIds.includes(player.id)) {
+        room.preResolveDoneIds.push(player.id);
+      }
       this.advancePreResolveIfReady(room);
       return { ok: true };
     }
@@ -2209,6 +2216,9 @@ export class GameManager {
           this.discardCardForPlayer(room, target, target.chosenCards.pop());
         }
         room.roundEvents.push(`😱 Horror forced ${target.name} to discard their entire chosen hand!`);
+      }
+      if (!this.hasPreResolveCard(player) && !room.preResolveDoneIds.includes(player.id)) {
+        room.preResolveDoneIds.push(player.id);
       }
       this.advancePreResolveIfReady(room);
       return { ok: true };
@@ -3488,7 +3498,11 @@ export class GameManager {
         room.phase === 'pre_resolve' &&
           viewer?.alive &&
           this.hasPreResolveCard(viewer) &&
-          !room.preResolveDoneIds.includes(viewerId)
+          !room.preResolveDoneIds.includes(viewerId) &&
+          !room.pendingPrompts.some((pr) => {
+            const t = room.players.find((pl) => pl.id === pr.playerId);
+            return this.getPromptActorId(room, t) === viewerId;
+          })
       ),
       knownAllyIds,
       players,
