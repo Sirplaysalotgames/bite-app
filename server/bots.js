@@ -11,9 +11,11 @@ export const BOT_NAMES = [
   'Sir Malcolm',
   'Mina Harker',
   'Lord Ruthven',
+  'Lady Lenore',
+  'Victor Moreau',
 ];
 
-export const BOT_CRESTS = ['🦇', '🍷', '🌹', '🕯️', '🗝️', '🗡️', '🌙', '⚰️', '👑'];
+export const BOT_CRESTS = ['🦇', '🍷', '🌹', '🕯️', '🗝️', '🗡️', '🌙', '⚰️', '👑', '🩸', '💀'];
 
 function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)];

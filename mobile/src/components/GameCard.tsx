@@ -56,10 +56,10 @@ export function GameCard({
 }: GameCardProps) {
   const def = CARD_DEFS[cardId];
   const resolvedImage = getCardImage(cardId, { isRevenantDeck, isGhostDeck, isZombieDeck, cardUid });
-  const backImg = isZombieDeck
-    ? ZOMBIE_CARD_BACK_IMAGE
-    : isGhostDeck
-      ? GHOST_CARD_BACK_IMAGE
+  const backImg = isGhostDeck
+    ? GHOST_CARD_BACK_IMAGE
+    : isZombieDeck
+      ? ZOMBIE_CARD_BACK_IMAGE
       : isRevenantDeck
         ? REVENANT_CARD_BACK_IMAGE
         : CARD_BACK_IMAGE;
@@ -109,10 +109,10 @@ export function GameCard({
             styles.backWrap,
             {
               borderRadius: isMini ? 5 : 10,
-              backgroundColor: isZombieDeck
-                ? '#000000'
-                : isGhostDeck
-                  ? '#FFFFFF'
+              backgroundColor: isGhostDeck
+                ? '#FFFFFF'
+                : isZombieDeck
+                  ? '#000000'
                   : isRevenantDeck
                     ? '#023401'
                     : '#3A0308',

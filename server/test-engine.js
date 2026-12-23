@@ -1697,4 +1697,36 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(p2.pendingPlayAssignments.length, 0, 'Target with discarded hand auto-completes play phase');
 }
 
+// 30. Dynamic max players: 10 (base), 11 (Revenant OR Necromancer), 12 (both!)
+{
+  const gmM = new GameManager(() => {});
+  const { room: rm, playerId: hm } = gmM.createRoom({ hostName: 'Host', crest: '🦇' });
+  for (let i = 0; i < 9; i++) {
+    assert.ok(gmM.addBot(rm.code, hm).ok);
+  }
+  assert.equal(rm.players.length, 10);
+  assert.equal(gmM.getPlayerView(rm, hm).maxPlayers, 10);
+  assert.ok(gmM.addBot(rm.code, hm).error, 'Base game caps at 10 players');
+
+  // Enable Revenant -> cap becomes 11!
+  assert.ok(gmM.setExpansion(rm.code, hm, { revenantEnabled: true }).ok);
+  assert.equal(gmM.getPlayerView(rm, hm).maxPlayers, 11);
+  assert.ok(gmM.addBot(rm.code, hm).ok, '11th player allowed with Revenant');
+  assert.ok(gmM.addBot(rm.code, hm).error, 'Caps at 11 with only Revenant');
+  assert.ok(gmM.setExpansion(rm.code, hm, { revenantEnabled: false }).error, 'Cannot disable Revenant while at 11 players');
+
+  // Enable Necromancer too -> cap becomes 12!
+  assert.ok(gmM.setExpansion(rm.code, hm, { necromancerEnabled: true }).ok);
+  assert.equal(gmM.getPlayerView(rm, hm).maxPlayers, 12);
+  assert.ok(gmM.addBot(rm.code, hm).ok, '12th player allowed with Revenant + Necromancer');
+  assert.ok(gmM.addBot(rm.code, hm).error, 'Caps at 12 with both expansions');
+
+  assert.ok(gmM.startGame(rm.code, hm).ok, '12-player game starts cleanly!');
+  assert.equal(rm.players.filter((p) => p.role === 'vampire').length, 2);
+  assert.equal(rm.players.filter((p) => p.role === 'hunter').length, 2);
+  assert.equal(rm.players.filter((p) => p.role === 'human').length, 6);
+  assert.equal(rm.players.filter((p) => p.role === 'revenant').length, 1);
+  assert.equal(rm.players.filter((p) => p.role === 'necromancer').length, 1);
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

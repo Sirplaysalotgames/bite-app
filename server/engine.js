@@ -11,6 +11,7 @@ import {
   createRevenantDeck,
   createZombieDeck,
   getMortalLethalThreshold,
+  getMaxPlayers,
   getRoleDistribution,
   getTeamNow,
   isMortalNow,
@@ -472,8 +473,9 @@ export class GameManager {
     }
 
     if (room.phase !== 'lobby') return { error: 'This game of Bite has already begun.' };
-    if (room.players.length >= MAX_PLAYERS) {
-      return { error: `Room is full (maximum ${MAX_PLAYERS} players).` };
+    const maxPlayers = getMaxPlayers(room.revenantEnabled, room.necromancerEnabled);
+    if (room.players.length >= maxPlayers) {
+      return { error: `Room is full (maximum ${maxPlayers} players).` };
     }
 
     const playerId = crypto.randomUUID();
@@ -546,8 +548,9 @@ export class GameManager {
     if (!room) return { error: 'Room not found.' };
     if (room.hostId !== requesterId) return { error: 'Only the host may summon AI guests.' };
     if (room.phase !== 'lobby') return { error: 'Cannot add guests mid-game.' };
-    if (room.players.length >= MAX_PLAYERS) {
-      return { error: `Room is full (${MAX_PLAYERS} players max).` };
+    const maxPlayers = getMaxPlayers(room.revenantEnabled, room.necromancerEnabled);
+    if (room.players.length >= maxPlayers) {
+      return { error: `Room is full (${maxPlayers} players max).` };
     }
     const usedNames = new Set(room.players.map((p) => p.name));
     const botName =
@@ -600,6 +603,10 @@ export class GameManager {
     if (nextRev && nextNec && room.players.length < 4) {
       return { error: 'Revenant and Necromancer require at least 4 players together.' };
     }
+    const nextMax = getMaxPlayers(nextRev, nextNec);
+    if (room.players.length > nextMax) {
+      return { error: `Cannot disable expansion with ${room.players.length} players in room (max ${nextMax}). Remove extra players first.` };
+    }
     if (typeof revenantEnabled === 'boolean') room.revenantEnabled = revenantEnabled;
     if (typeof ghostEnabled === 'boolean') room.ghostEnabled = ghostEnabled;
     if (typeof necromancerEnabled === 'boolean') room.necromancerEnabled = necromancerEnabled;
@@ -621,8 +628,9 @@ export class GameManager {
     if (room.players.length < MIN_PLAYERS) {
       return { error: `Bite requires at least ${MIN_PLAYERS} players.` };
     }
-    if (room.players.length > MAX_PLAYERS) {
-      return { error: `Bite supports at most ${MAX_PLAYERS} players.` };
+    const maxPlayers = getMaxPlayers(room.revenantEnabled, room.necromancerEnabled);
+    if (room.players.length > maxPlayers) {
+      return { error: `Bite supports at most ${maxPlayers} players with these expansions.` };
     }
     if (room.revenantEnabled && room.necromancerEnabled && room.players.length < 4) {
       return { error: 'Revenant and Necromancer cannot be used together in a 3-player game (need 4+).' };
@@ -3409,7 +3417,7 @@ export class GameManager {
       passLeftTargetName: passLeftTarget?.name || null,
       passFromName: passFromRight?.name || null,
       minPlayers: MIN_PLAYERS,
-      maxPlayers: MAX_PLAYERS,
+      maxPlayers: getMaxPlayers(Boolean(room.revenantEnabled), Boolean(room.necromancerEnabled)),
       roleDistribution: getRoleDistribution(
         room.players.length,
         Boolean(room.revenantEnabled),

@@ -431,7 +431,13 @@ export const ROLE_DISTRIBUTION = {
   8: { vampires: 2, hunters: 1, humans: 5 },
   9: { vampires: 2, hunters: 1, humans: 6 },
   10: { vampires: 2, hunters: 2, humans: 6 },
+  11: { vampires: 2, hunters: 2, humans: 7 }, // 1 expansion replaces 1 Human -> 2V, 2H, 6Hum, 1 Exp
+  12: { vampires: 2, hunters: 2, humans: 8 }, // both expansions replace 2 Humans -> 2V, 2H, 6Hum, 1 Rev, 1 Nec
 };
+
+export function getMaxPlayers(revenantEnabled = false, necromancerEnabled = false) {
+  return MAX_PLAYERS + (revenantEnabled ? 1 : 0) + (necromancerEnabled ? 1 : 0);
+}
 
 // Revenant Expansion cards (separate 47-card Revenant Deck + Remains in main deck)
 export const REVENANT_CARD_DEFS = {
@@ -914,9 +920,13 @@ export function assignSecretRoles(
   revenantEnabled = false,
   necromancerEnabled = false
 ) {
+  const maxAllowed = getMaxPlayers(revenantEnabled, necromancerEnabled);
+  if (playerCount < MIN_PLAYERS || playerCount > maxAllowed) {
+    throw new Error(`Unsupported player count: ${playerCount}. Bite supports ${MIN_PLAYERS}–${maxAllowed} players with these expansions.`);
+  }
   const dist = getRoleDistribution(playerCount, revenantEnabled, necromancerEnabled);
   if (!dist) {
-    throw new Error(`Unsupported player count: ${playerCount}. Bite requires 3–10 players.`);
+    throw new Error(`Unsupported player count: ${playerCount}.`);
   }
   const pool = [
     ...Array(dist.vampires).fill('vampire'),

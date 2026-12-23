@@ -38,17 +38,18 @@ export function CardPhaseAnimation({
   isZombieDeck = false,
   onFinished,
 }: CardPhaseAnimationProps) {
-  const cardBack = isZombieDeck
-    ? ZOMBIE_CARD_BACK_IMAGE
-    : isGhostDeck
-      ? GHOST_CARD_BACK_IMAGE
+  // Ghost ALWAYS takes priority over Zombie/Revenant (a dead Zombie who became a Ghost uses the white Ghost Deck!)
+  const cardBack = isGhostDeck
+    ? GHOST_CARD_BACK_IMAGE
+    : isZombieDeck
+      ? ZOMBIE_CARD_BACK_IMAGE
       : isRevenantDeck
         ? REVENANT_CARD_BACK_IMAGE
         : CARD_BACK_IMAGE;
-  const cardBackStyle = isZombieDeck
-    ? styles.cardWrapZombie
-    : isGhostDeck
-      ? styles.cardWrapGhost
+  const cardBackStyle = isGhostDeck
+    ? styles.cardWrapGhost
+    : isZombieDeck
+      ? styles.cardWrapZombie
       : isRevenantDeck
         ? styles.cardWrapRevenant
         : styles.cardWrap;

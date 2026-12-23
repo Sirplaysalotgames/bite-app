@@ -145,7 +145,7 @@ export function LobbyScreen({
           ) : (
             <Text style={styles.distWait}>
               Add {Math.max(0, gameState.minPlayers - count)} more player
-              {gameState.minPlayers - count === 1 ? '' : 's'} (3–10 supported)
+              {gameState.minPlayers - count === 1 ? '' : 's'} ({gameState.minPlayers}–{gameState.maxPlayers} supported)
             </Text>
           )}
         </View>

@@ -117,7 +117,8 @@ export default function App() {
     const prev = prevStatusRef.current;
 
     // Queue short card deal / pass / discard animations for active players & Ghosts
-    if ((gs.myAlive && !gs.myKnockedOut) || (gs.ghostEnabled && gs.myIsGhost)) {
+    const isActiveGhost = Boolean(gs.ghostEnabled && gs.myIsGhost && !gs.myAlive);
+    if ((gs.myAlive && !gs.myKnockedOut) || isActiveGhost) {
       const nextPhaseAnims: CardPhaseAnimEvent[] = [];
       const stamp = Date.now();
       if (
@@ -128,7 +129,7 @@ export default function App() {
           id: `deal_${gs.round}_${stamp}`,
           type: 'deal',
           round: gs.round,
-          cardCount: gs.ghostEnabled && gs.myIsGhost ? 2 : 3,
+          cardCount: isActiveGhost ? 2 : 3,
         });
       } else if (
         prev &&
@@ -137,7 +138,7 @@ export default function App() {
         gs.phase === 'select_pick2' &&
         !gs.myIsRisenRevenant &&
         !gs.myIsZombie &&
-        !gs.myIsGhost
+        !isActiveGhost
       ) {
         const livingPlayers = gs.players.filter((p) => p.alive);
         const myIdx = livingPlayers.findIndex((p) => p.id === gs.viewerId);
@@ -588,9 +589,13 @@ export default function App() {
 
       <CardPhaseAnimation
         event={phaseAnimQueue[0] || null}
-        isRevenantDeck={Boolean(client.gameState?.myIsRisenRevenant)}
-        isGhostDeck={Boolean(client.gameState?.ghostEnabled && client.gameState?.myIsGhost)}
-        isZombieDeck={Boolean(client.gameState?.myIsZombie)}
+        isRevenantDeck={Boolean(client.gameState?.myAlive && client.gameState?.myIsRisenRevenant)}
+        isGhostDeck={Boolean(
+          client.gameState?.ghostEnabled &&
+            client.gameState?.myIsGhost &&
+            !client.gameState?.myAlive
+        )}
+        isZombieDeck={Boolean(client.gameState?.myAlive && client.gameState?.myIsZombie)}
         onFinished={handleFinishPhaseAnim}
       />
 
