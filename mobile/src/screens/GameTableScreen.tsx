@@ -884,7 +884,11 @@ export function GameTableScreen({
                   }}
                   style={[styles.actionBtn, styles.cardActionBtn]}
                 >
-                  <CardThumb cardId="haunted" width={40} />
+                  <CardThumb
+                    cardId="haunted"
+                    cardUid={gameState.myKeepUp.find((c) => c.cardId === 'haunted')?.uid}
+                    width={40}
+                  />
                   <View style={styles.cardActionTextCol}>
                     <Text style={styles.cardActionTitle}>REMOVE HAUNTED</Text>
                     <Text style={styles.cardActionSub}>Discard Cross or Bible</Text>
@@ -1243,7 +1247,11 @@ export function GameTableScreen({
                   }}
                   style={[styles.actionBtn, styles.cardActionBtn]}
                 >
-                  <CardThumb cardId="hallucination" width={54} />
+                  <CardThumb
+                    cardId="hallucination"
+                    cardUid={gameState.myKeepDown.find((c) => c.cardId === 'hallucination')?.uid}
+                    width={54}
+                  />
                   <View style={styles.cardActionTextCol}>
                     <Text style={styles.cardActionTitle}>PLAY HALLUCINATION</Text>
                     <Text style={styles.cardActionSub}>Swap 2 players’ chosen hands</Text>
@@ -1258,7 +1266,11 @@ export function GameTableScreen({
                   }}
                   style={[styles.actionBtn, styles.cardActionBtn]}
                 >
-                  <CardThumb cardId="horror" width={54} />
+                  <CardThumb
+                    cardId="horror"
+                    cardUid={gameState.myKeepDown.find((c) => c.cardId === 'horror')?.uid}
+                    width={54}
+                  />
                   <View style={styles.cardActionTextCol}>
                     <Text style={styles.cardActionTitle}>PLAY HORROR</Text>
                     <Text style={styles.cardActionSub}>Force 1 player to discard their hand</Text>
@@ -1323,6 +1335,7 @@ export function GameTableScreen({
               {promptHeaderCardId && (
                 <CardThumb
                   cardId={promptHeaderCardId}
+                  cardUid={activePrompt.sourceCardUid || undefined}
                   width={
                     activePrompt.type === 'choose_revolver_target' ||
                     activePrompt.type === 'choose_crossbow_target'

@@ -142,6 +142,7 @@ export interface ActionPrompt {
   actingPlayerId?: string;
   possessedTargetName?: string | null;
   possessionCardUid?: string | null;
+  sourceCardUid?: string | null;
   title: string;
   subtitle: string;
   allowSelf?: boolean;
@@ -197,6 +198,7 @@ export interface CuredNotice {
   crest: string;
   wasOriginal: boolean;
   nullifiedTurned: boolean;
+  cardUid?: string;
 }
 
 export interface RoundReport {
@@ -317,6 +319,7 @@ export interface GameStateView {
   myKeepDown: CardInstance[];
   myKeepUp: CardInstance[];
   myRoundCardsReceived?: BiteCardId[];
+  myRoundCardItemsReceived?: CardInstance[];
   roundCardsResolved?: boolean;
   myLastSentSummary: LastSentSummary | null;
   myPrompts: ActionPrompt[];

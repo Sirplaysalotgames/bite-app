@@ -177,6 +177,7 @@ export default function App() {
           type: 'cards_received',
           amount: (gs.myRoundCardsReceived || []).length,
           receivedCards: gs.myRoundCardsReceived || [],
+          receivedCardItems: gs.myRoundCardItemsReceived || [],
           roundNumber: gs.round,
         });
       }
@@ -276,6 +277,7 @@ export default function App() {
           curedCrest: cn.crest,
           curedIsSelf: cn.playerId === gs.viewerId,
           curedNullifiedTurned: cn.nullifiedTurned,
+          curedCardUid: cn.cardUid,
         });
       }
 

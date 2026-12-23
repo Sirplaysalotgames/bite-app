@@ -10,9 +10,9 @@ import {
   View,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { CARD_DEFS, ROLE_DEFS } from '../cards';
+import { CARD_DEFS, getCardImage, ROLE_DEFS } from '../cards';
 import { COLORS, FONTS } from '../theme';
-import { BiteCardId, Role } from '../types';
+import { BiteCardId, CardInstance, Role } from '../types';
 import { BiteTokenIcon, WoundTokenIcon } from './VictorianIcons';
 import { playBellToll, playCardFlick } from '../utils/sfx';
 
@@ -34,6 +34,7 @@ export interface StatusEffectEvent {
   type: StatusEffectType;
   amount: number;
   receivedCards?: BiteCardId[];
+  receivedCardItems?: CardInstance[];
   roundNumber?: number;
   actorName?: string;
   actorCrest?: string;
@@ -43,6 +44,7 @@ export interface StatusEffectEvent {
   curedCrest?: string;
   curedIsSelf?: boolean;
   curedNullifiedTurned?: boolean;
+  curedCardUid?: string;
   slainName?: string;
   slainCrest?: string;
   slainRole?: Role;
@@ -481,15 +483,33 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                 </View>
               ) : (
                 <View style={styles.receivedCardsWrap}>
-                  {receivedCards.map((cid, idx) => {
-                    const def = CARD_DEFS[cid];
-                    const cw = receivedCards.length >= 3 ? 104 : receivedCards.length === 2 ? 128 : 168;
+                  {(event.receivedCardItems && event.receivedCardItems.length > 0
+                    ? event.receivedCardItems
+                    : receivedCards.map((cid, i) => ({ uid: `rec_fb_${i}`, cardId: cid }))
+                  ).map((item, idx) => {
+                    const def = CARD_DEFS[item.cardId];
+                    const itemImg = getCardImage(item.cardId, { cardUid: item.uid });
+                    const total = event.receivedCardItems?.length || receivedCards.length;
+                    const cw = total >= 3 ? 104 : total === 2 ? 128 : 168;
                     const ch = Math.round(cw * 1.3636);
                     return (
-                      <View key={`rec_${cid}_${idx}`} style={styles.receivedCardItem}>
-                        <View style={[styles.receivedCardFrame, { width: cw, height: ch, borderColor: def?.accent || COLORS.gold }]}>
+                      <View key={`rec_${item.uid}_${idx}`} style={styles.receivedCardItem}>
+                        <View
+                          style={[
+                            styles.receivedCardFrame,
+                            {
+                              width: cw,
+                              height: ch,
+                              borderColor: item.uid.startsWith('ghost_')
+                                ? '#E5E9F0'
+                                : item.uid.startsWith('rev_')
+                                  ? '#3FA865'
+                                  : def?.accent || COLORS.gold,
+                            },
+                          ]}
+                        >
                           <Image
-                            source={def?.fullCardImage}
+                            source={itemImg}
                             style={styles.turnedCardImg}
                             resizeMode="contain"
                           />
@@ -543,7 +563,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                           : isHeal
                             ? CARD_DEFS.heal.fullCardImage
                             : isCure
-                              ? CARD_DEFS.cure.fullCardImage
+                              ? getCardImage('cure', { cardUid: event.curedCardUid })
                               : CARD_DEFS.turned.fullCardImage
                     }
                     style={styles.turnedCardImg}

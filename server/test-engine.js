@@ -1208,4 +1208,55 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(p3.keepUp.filter((c) => c.cardId === 'possession').length, 0, 'Possession card discarded after 1 round');
 }
 
+// 24. Verify strict deck isolation (no ghost_/rev_ leak into main deck) and ghost_cure parity with main Cure
+{
+  const gmI = new GameManager(() => {});
+  const { room: ri, playerId: hi } = gmI.createRoom({ hostName: 'Vamp', crest: '🦇' });
+  gmI.joinRoom({ code: ri.code, name: 'TurnedH', crest: '🍷' });
+  gmI.joinRoom({ code: ri.code, name: 'Hum', crest: '🗡️' });
+  gmI.joinRoom({ code: ri.code, name: 'Ghost', crest: '🕯️' });
+  gmI.setExpansion(ri.code, hi, { revenantEnabled: true, ghostEnabled: true });
+  gmI.startGame(ri.code, hi);
+
+  const [vamp, th, hum, gh] = ri.players;
+  vamp.role = 'vampire'; th.role = 'human'; hum.role = 'human'; gh.role = 'human';
+  gh.alive = false; gh.isGhost = true;
+
+  // Deck isolation via discardCard
+  const mainDiscBefore = ri.discard.length;
+  gmI.discardCard(ri, { uid: 'ghost_dodge_test', cardId: 'dodge' });
+  gmI.discardCard(ri, { uid: 'rev_wound_test', cardId: 'wound' });
+  assert.equal(ri.discard.length, mainDiscBefore, 'ghost_ and rev_ cards NEVER enter main discard pile');
+  assert.ok(ri.ghostDiscard.some((c) => c.uid === 'ghost_dodge_test'), 'ghost_ routed to ghostDiscard');
+  assert.ok(ri.revenantDiscard.some((c) => c.uid === 'rev_wound_test'), 'rev_ routed to revenantDiscard');
+
+  // Defensive drawOne filter
+  ri.deck = [];
+  ri.discard = [{ uid: 'ghost_bad_1', cardId: 'madness' }, { uid: 'rev_bad_1', cardId: 'rage' }, { uid: 'main_ok_1', cardId: 'dodge' }];
+  const drawnMain = gmI.drawOne(ri);
+  assert.equal(drawnMain.uid, 'main_ok_1', 'drawOne ignores any stray ghost_/rev_ cards');
+
+  // ghost_cure on Turned Vampire
+  th.turnedCount = 1;
+  th.keepDown = [{ uid: 't_card', cardId: 'turned' }];
+  ri.roundPasses = [{ senderId: gh.id, cardUid: 'ghost_cure_t', cardId: 'cure', targetId: th.id }];
+  gmI.beginResolutionPipeline(ri);
+  assert.equal(th.turnedCount, 0, 'ghost_cure reverts Turned Vampire identically to main Cure');
+  assert.equal(th.keepDown.length, 0, 'Turned card removed by ghost_cure');
+  assert.ok(ri.ghostDiscard.some((c) => c.uid === 'ghost_cure_t'), 'ghost_cure discarded to ghostDiscard (not main deck)');
+  assert.equal(ri.roundCuredNotices[0]?.cardUid, 'ghost_cure_t', 'Cure notice keeps exact ghost_cure UID');
+  assert.equal(gmI.getPlayerView(ri, th.id).myRoundCardItemsReceived[0]?.uid, 'ghost_cure_t', 'Cards Received overlay keeps exact ghost_cure UID');
+
+  // ghost_cure on Original Vampire
+  vamp.curedOriginal = false;
+  vamp.roleRevealed = false;
+  vamp.keepUp = [];
+  ri.roundPasses = [{ senderId: gh.id, cardUid: 'ghost_cure_o', cardId: 'cure', targetId: vamp.id }];
+  gmI.beginResolutionPipeline(ri);
+  assert.equal(vamp.curedOriginal, true, 'ghost_cure cures Original Vampire identically to main Cure');
+  assert.equal(vamp.roleRevealed, true, 'ghost_cure reveals Original Vampire role');
+  const vampPublic = gmI.getPlayerView(ri, hum.id).players.find((pl) => pl.id === vamp.id);
+  assert.equal(vampPublic.keepUpItems[0]?.uid, 'ghost_cure_o', 'Original Vampire keeps white ghost_cure face-up in Inspector');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

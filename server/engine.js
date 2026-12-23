@@ -179,10 +179,16 @@ export class GameManager {
 
   drawOne(room) {
     if (room.deck.length === 0) {
-      if (room.discard.length > 0) {
-        room.deck = shuffle(room.discard);
+      // Defensive isolation: never allow rev_ or ghost_ cards into the main deck!
+      const cleanMain = room.discard.filter((c) => {
+        const u = String(c?.uid || '');
+        return !u.startsWith('rev_') && !u.startsWith('ghost_');
+      });
+      if (cleanMain.length > 0) {
+        room.deck = shuffle(cleanMain);
         room.discard = [];
       } else {
+        room.discard = [];
         room.deck = createMainDeck(room.revenantEnabled);
       }
     }
@@ -403,7 +409,15 @@ export class GameManager {
   }
 
   discardCard(room, card) {
-    if (card) room.discard.push({ uid: card.uid, cardId: card.cardId });
+    if (!card) return;
+    const uid = String(card.uid || '');
+    if (uid.startsWith('rev_')) {
+      room.revenantDiscard.push({ uid: card.uid, cardId: card.cardId });
+    } else if (uid.startsWith('ghost_')) {
+      room.ghostDiscard.push({ uid: card.uid, cardId: card.cardId });
+    } else {
+      room.discard.push({ uid: card.uid, cardId: card.cardId });
+    }
   }
 
   joinRoom({ code, name, crest, token }) {
@@ -619,6 +633,7 @@ export class GameManager {
       p.roundInstantsReceived = [];
       p.roundInstantItems = [];
       p.roundCardsReceived = [];
+      p.roundCardItemsReceived = [];
       p.lastSentSummary = null;
       p.readyForNextRound = false;
     });
@@ -734,6 +749,7 @@ export class GameManager {
       p.roundInstantsReceived = [];
       p.roundInstantItems = [];
       p.roundCardsReceived = [];
+      p.roundCardItemsReceived = [];
       p.readyForNextRound = p.isBot || (!p.alive && !(room.ghostEnabled && p.isGhost));
     }
 
@@ -1504,9 +1520,13 @@ export class GameManager {
         const baitDest = byId.get(room.baitTargetId);
         if (baitDest && baitDest.alive) {
           baitDest.roundCardsReceived.push('bite');
+          if (!baitDest.roundCardItemsReceived) baitDest.roundCardItemsReceived = [];
+          baitDest.roundCardItemsReceived.push({ uid: cardObj.uid, cardId: 'bite' });
         }
       } else {
         target.roundCardsReceived.push(pass.cardId);
+        if (!target.roundCardItemsReceived) target.roundCardItemsReceived = [];
+        target.roundCardItemsReceived.push({ uid: cardObj.uid, cardId: cardObj.cardId });
       }
 
       // Record Instant cards received this round for public Table Inspection
@@ -1600,6 +1620,7 @@ export class GameManager {
               id: crypto.randomUUID(),
               type: 'choose_rage_targets',
               playerId: target.id,
+              sourceCardUid: cardObj.uid,
               title: 'Rage!',
               subtitle: 'Choose 2 living players to Wound (1 each; may include yourself once).',
               allowSelf: true,
@@ -1634,6 +1655,7 @@ export class GameManager {
               id: crypto.randomUUID(),
               type: 'choose_fright_discard',
               playerId: target.id,
+              sourceCardUid: cardObj.uid,
               title: 'Fright!',
               subtitle: 'Discard 1 face-up card (cannot discard Cursed or Remains).',
               options: removable.map((c) => ({ uid: c.uid, cardId: c.cardId })),
@@ -1831,6 +1853,7 @@ export class GameManager {
               crest: target.crest,
               wasOriginal: false,
               nullifiedTurned: false,
+              cardUid: cardObj.uid,
             });
             room.roundEvents.push(`✨ ${target.name} was Cured and reverted to ${target.role.toUpperCase()}!`);
           } else if (target.role === 'vampire' && !target.curedOriginal) {
@@ -1844,6 +1867,7 @@ export class GameManager {
               crest: target.crest,
               wasOriginal: true,
               nullifiedTurned: false,
+              cardUid: cardObj.uid,
             });
             room.roundEvents.push(
               `✨ Original Vampire ${target.name} was Cured — role revealed as "Human" (still Vampire team, now mortal)!`
@@ -3003,6 +3027,7 @@ export class GameManager {
       myKeepDown: viewer ? viewer.keepDown : [],
       myKeepUp: viewer ? viewer.keepUp : [],
       myRoundCardsReceived: viewer ? [...(viewer.roundCardsReceived || [])] : [],
+      myRoundCardItemsReceived: viewer ? [...(viewer.roundCardItemsReceived || [])] : [],
       roundCardsResolved: Boolean(
         room.resolutionStage !== null ||
           room.phase === 'round_end' ||
