@@ -90,6 +90,7 @@ export class GameManager {
       poisonedThisRound: false,
       possessedBy: null,
       possessionPendingFrom: null,
+      possessionCardUid: null,
       turnedCount: 0,
       turnedRevealed: false,
       curedOriginal: false,
@@ -219,6 +220,36 @@ export class GameManager {
 
   canDraftPick2(room, p) {
     return Boolean(p.alive && !p.knockedOut);
+  }
+
+  getPromptActorId(room, targetPlayer) {
+    if (!targetPlayer) return null;
+    if (!targetPlayer.possessedBy) return targetPlayer.id;
+    const controller = room.players.find(
+      (pl) =>
+        pl.id === targetPlayer.possessedBy &&
+        (pl.alive || (room.ghostEnabled && pl.isGhost))
+    );
+    return controller ? controller.id : targetPlayer.id;
+  }
+
+  enrichPrompt(room, pr) {
+    const target = room.players.find((pl) => pl.id === pr.playerId);
+    const actingPlayerId = this.getPromptActorId(room, target);
+    if (target && actingPlayerId && actingPlayerId !== target.id) {
+      return {
+        ...pr,
+        actingPlayerId,
+        possessedTargetName: target.name,
+        possessionCardUid: target.possessionCardUid || null,
+      };
+    }
+    return {
+      ...pr,
+      actingPlayerId: pr.playerId,
+      possessedTargetName: null,
+      possessionCardUid: null,
+    };
   }
 
   canPlayThisRound(room, p) {
@@ -567,6 +598,7 @@ export class GameManager {
       p.poisonedThisRound = false;
       p.possessedBy = null;
       p.possessionPendingFrom = null;
+      p.possessionCardUid = null;
       p.turnedCount = 0;
       p.turnedRevealed = false;
       p.curedOriginal = false;
@@ -644,6 +676,7 @@ export class GameManager {
         if (p.alive) {
           p.knockedOut = true;
           p.possessionPendingFrom = null;
+          p.possessionCardUid = null;
           p.keepUp = p.keepUp.filter((c) => {
             if (c.cardId === 'possession') {
               this.discardCardForPlayer(room, null, c);
@@ -665,6 +698,7 @@ export class GameManager {
       // Clear previous round's active Possession, then promote any pending Possession from last round!
       if (p.possessedBy) {
         p.possessedBy = null;
+        p.possessionCardUid = null;
         p.keepUp = p.keepUp.filter((c) => {
           if (c.cardId === 'possession') {
             this.discardCardForPlayer(room, null, c);
@@ -682,6 +716,7 @@ export class GameManager {
         if (controller && p.alive && !p.knockedOut) {
           p.possessedBy = controller.id;
         } else {
+          p.possessionCardUid = null;
           p.keepUp = p.keepUp.filter((c) => {
             if (c.cardId === 'possession') {
               this.discardCardForPlayer(room, null, c);
@@ -1529,6 +1564,7 @@ export class GameManager {
             sender.id !== target.id
           ) {
             target.possessionPendingFrom = sender.id;
+            target.possessionCardUid = cardObj.uid;
             room.roundEvents.push(`🕳️ ${target.name} is Possessed — ${sender.name} plays their cards next round!`);
           }
           break;
@@ -1614,6 +1650,7 @@ export class GameManager {
           // Nullifies Possession if received in the same round!
           if (target.possessionPendingFrom) {
             target.possessionPendingFrom = null;
+            target.possessionCardUid = null;
             target.keepUp = target.keepUp.filter((c) => {
               if (c.cardId === 'possession') {
                 this.discardCardForPlayer(room, null, c);
@@ -1918,12 +1955,14 @@ export class GameManager {
     ) {
       return { error: 'No pending choice.' };
     }
-    const idx = room.pendingPrompts.findIndex(
-      (pr) => pr.id === promptId && pr.playerId === playerId
-    );
+    const idx = room.pendingPrompts.findIndex((pr) => {
+      if (pr.id !== promptId) return false;
+      const target = room.players.find((p) => p.id === pr.playerId);
+      return this.getPromptActorId(room, target) === playerId;
+    });
     if (idx < 0) return { error: 'Choice prompt not found.' };
     const [prompt] = room.pendingPrompts.splice(idx, 1);
-    const player = room.players.find((p) => p.id === playerId);
+    const player = room.players.find((p) => p.id === prompt.playerId);
     if (!player) return { ok: false };
 
     if (prompt.type === 'choose_eclipse') {
@@ -2533,6 +2572,7 @@ export class GameManager {
           p.keepDown = p.keepDown.filter((c) => c.cardId !== 'turned');
           p.possessionPendingFrom = null;
           p.possessedBy = null;
+          p.possessionCardUid = null;
           room.deck = shuffle([...room.deck, makeRemainsCard()]);
           room.roundRevenantRisenNotices.push({
             playerId: p.id,
@@ -2556,9 +2596,16 @@ export class GameManager {
           // Nullify Possession if either possessed player or controller dies
           p.possessedBy = null;
           p.possessionPendingFrom = null;
+          p.possessionCardUid = null;
           for (const other of room.players) {
-            if (other.possessedBy === p.id) other.possessedBy = null;
-            if (other.possessionPendingFrom === p.id) other.possessionPendingFrom = null;
+            if (other.possessedBy === p.id) {
+              other.possessedBy = null;
+              other.possessionCardUid = null;
+            }
+            if (other.possessionPendingFrom === p.id) {
+              other.possessionPendingFrom = null;
+              other.possessionCardUid = null;
+            }
           }
           newlyEliminated.push({
             playerId: p.id,
@@ -2779,8 +2826,11 @@ export class GameManager {
 
   scheduleBotPromptAnswers(room) {
     for (const prompt of [...room.pendingPrompts]) {
-      const p = room.players.find((pl) => pl.id === prompt.playerId);
-      if (!p || !p.isBot) continue;
+      const target = room.players.find((pl) => pl.id === prompt.playerId);
+      if (!target) continue;
+      const actorId = this.getPromptActorId(room, target);
+      const actor = room.players.find((pl) => pl.id === actorId);
+      if (!actor || !actor.isBot) continue;
       this.schedule(room, 550 + Math.floor(Math.random() * 600), () => {
         if (
           room.phase !== 'resolving_choices' &&
@@ -2791,7 +2841,12 @@ export class GameManager {
           return;
         }
         if (!room.pendingPrompts.some((pr) => pr.id === prompt.id)) return;
-        this.submitPromptChoice(room.code, p.id, prompt.id, chooseBotPromptAnswer(prompt, p, room));
+        this.submitPromptChoice(
+          room.code,
+          actor.id,
+          prompt.id,
+          chooseBotPromptAnswer(prompt, target, room)
+        );
       });
     }
   }
@@ -2930,6 +2985,7 @@ export class GameManager {
           chosenCards: pl.chosenCards,
           pendingDraftUid: pl.pendingDraftUid,
           mustPlayAttack: mustPlayAttackFromHand(pl),
+          possessionCardUid: pl.possessionCardUid || null,
         })),
       myIsTurned: viewer ? viewer.turnedCount > 0 : false,
       myIsTurnedHunter: viewer ? isTurnedHunter(viewer) : false,
@@ -2953,12 +3009,18 @@ export class GameManager {
           room.phase === 'game_over'
       ),
       myLastSentSummary: viewer ? viewer.lastSentSummary : null,
-      myPrompts: room.pendingPrompts.filter((pr) => pr.playerId === viewerId),
+      myPrompts: room.pendingPrompts
+        .map((pr) => this.enrichPrompt(room, pr))
+        .filter((pr) => pr.actingPlayerId === viewerId),
       pendingPromptCount: room.pendingPrompts.length,
       pendingPromptNames: Array.from(
         new Set(
           room.pendingPrompts
-            .map((pr) => room.players.find((pl) => pl.id === pr.playerId)?.name)
+            .map((pr) => {
+              const t = room.players.find((pl) => pl.id === pr.playerId);
+              const actorId = this.getPromptActorId(room, t);
+              return room.players.find((pl) => pl.id === actorId)?.name;
+            })
             .filter(Boolean)
         )
       ),

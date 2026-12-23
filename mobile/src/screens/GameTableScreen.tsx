@@ -945,7 +945,11 @@ export function GameTableScreen({
                 <Text style={styles.modalTitle}>
                   POSSESSION — {pt.name.toUpperCase()} ({gameState.phase === 'select_pick1' ? '1/2' : '2/2'})
                 </Text>
-                <CardThumb cardId="possession" width={64} />
+                <CardThumb
+                  cardId="possession"
+                  cardUid={pt.possessionCardUid || undefined}
+                  width={64}
+                />
                 <Text style={styles.modalSub}>
                   You control {pt.crest} {pt.name}’s entire turn! Pick which card they keep:
                 </Text>
@@ -1022,7 +1026,11 @@ export function GameTableScreen({
             return (
               <View style={styles.modalCard}>
                 <Text style={styles.modalTitle}>POSSESSION — {pt.name.toUpperCase()}</Text>
-                <CardThumb cardId="possession" width={64} />
+                <CardThumb
+                  cardId="possession"
+                  cardUid={pt.possessionCardUid || undefined}
+                  width={64}
+                />
                 <Text style={styles.modalSub}>
                   You control {pt.crest} {pt.name} this round! Assign each card to a different living player:
                 </Text>
@@ -1275,6 +1283,42 @@ export function GameTableScreen({
         <View style={styles.modalBg}>
           {activePrompt && (
             <View style={styles.modalCard}>
+              {activePrompt.possessedTargetName && (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 8,
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: activePrompt.possessionCardUid?.startsWith('ghost_')
+                      ? '#E5E9F0'
+                      : '#3FA865',
+                    backgroundColor: 'rgba(10, 4, 8, 0.72)',
+                    marginBottom: 4,
+                  }}
+                >
+                  <CardThumb
+                    cardId="possession"
+                    cardUid={activePrompt.possessionCardUid || undefined}
+                    width={30}
+                  />
+                  <Text
+                    style={{
+                      fontFamily: FONTS.display,
+                      fontSize: 10.5,
+                      letterSpacing: 1,
+                      color: activePrompt.possessionCardUid?.startsWith('ghost_')
+                        ? '#E5E9F0'
+                        : '#7CE2A0',
+                    }}
+                  >
+                    POSSESSION — FOR {activePrompt.possessedTargetName.toUpperCase()}
+                  </Text>
+                </View>
+              )}
               <Text style={styles.modalTitle}>{activePrompt.title}</Text>
               {promptHeaderCardId && (
                 <CardThumb
@@ -1354,7 +1398,7 @@ export function GameTableScreen({
                           p.alive &&
                           ((activePrompt.type !== 'choose_blood_lust_target' &&
                             activePrompt.type !== 'choose_seeing_things_target') ||
-                            !p.isSelf)
+                            p.id !== activePrompt.playerId)
                       )
                       .map((p) => (
                         <Pressable
@@ -1439,7 +1483,7 @@ export function GameTableScreen({
                   <ScrollView style={{ maxHeight: 240, width: '100%' }}>
                     <View style={styles.choiceList}>
                       {gameState.players
-                        .filter((p) => p.alive && !p.isSelf)
+                        .filter((p) => p.alive && p.id !== activePrompt.playerId)
                         .map((p) => (
                           <Pressable
                             key={p.id}

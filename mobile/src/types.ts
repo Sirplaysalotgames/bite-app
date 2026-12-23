@@ -139,6 +139,9 @@ export interface ActionPrompt {
     | 'choose_seeing_things_target'
     | 'choose_fright_discard';
   playerId: string;
+  actingPlayerId?: string;
+  possessedTargetName?: string | null;
+  possessionCardUid?: string | null;
   title: string;
   subtitle: string;
   allowSelf?: boolean;
@@ -262,6 +265,7 @@ export interface PossessedTargetView {
   chosenCards: CardInstance[];
   pendingDraftUid?: string | null;
   mustPlayAttack?: boolean;
+  possessionCardUid?: string | null;
 }
 
 export interface GameStateView {

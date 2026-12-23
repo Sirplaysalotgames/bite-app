@@ -1175,6 +1175,7 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
     'Possessed player cannot override controller from their own phone'
   );
   assert.equal(gmK.getPlayerView(rk, p4.id).possessedTargets.length, 1, 'Ghost controller sees possessed target on own phone');
+  assert.equal(gmK.getPlayerView(rk, p4.id).possessedTargets[0].possessionCardUid, 'ghost_pos_1', 'Possession modal gets exact ghost_ card UID');
   assert.equal(
     gmK.submitPlayCards(
       rk.code,
@@ -1188,6 +1189,20 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
     true,
     'Ghost controller submits possessed player cards from their own phone'
   );
+
+  // Interactive prompt (Revolver) received by possessed player p3 routes to controller p4!
+  p1.wounds = 0;
+  rk.roundPasses = [{ senderId: p2.id, cardUid: 'rev_p3', cardId: 'revolver', targetId: p3.id }];
+  gmK.beginResolutionPipeline(rk);
+  assert.equal(gmK.getPlayerView(rk, p3.id).myPrompts.length, 0, 'Possessed player does not get Revolver prompt');
+  const p4Prompts = gmK.getPlayerView(rk, p4.id).myPrompts;
+  assert.equal(p4Prompts.length, 1, 'Controller receives Revolver prompt for possessed player');
+  assert.equal(p4Prompts[0].possessedTargetName, p3.name);
+  assert.equal(p4Prompts[0].possessionCardUid, 'ghost_pos_1');
+  assert.ok(gmK.submitPromptChoice(rk.code, p3.id, p4Prompts[0].id, { targetId: p2.id }).error, 'Possessed player cannot answer redirected prompt');
+  assert.equal(gmK.submitPromptChoice(rk.code, p4.id, p4Prompts[0].id, { targetId: p1.id }).ok, true, 'Controller chooses Revolver target for possessed player');
+  assert.equal(p1.wounds, 1, 'Redirected Revolver wounded chosen target p1');
+
   gmK.prepareRound(rk);
   assert.equal(p3.possessedBy, null, 'Possession lasts only 1 round');
   assert.equal(p3.keepUp.filter((c) => c.cardId === 'possession').length, 0, 'Possession card discarded after 1 round');
