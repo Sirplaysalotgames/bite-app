@@ -101,6 +101,7 @@ export interface PlayerView {
   isHost: boolean;
   isSelf: boolean;
   isAlly: boolean;
+  isKnownNecromancer?: boolean;
   connected: boolean;
   alive: boolean;
   isZombie?: boolean;
@@ -190,6 +191,7 @@ export interface EliminatedNotice {
   playerName: string;
   crest: string;
   role: Role;
+  isZombie?: boolean;
   wasTurned?: boolean;
   isTurnedHunter?: boolean;
   stakedVamp?: boolean;
@@ -220,6 +222,7 @@ export interface RoundReport {
   holyWaterReveals?: HolyWaterRevealNotice[];
   curedNotices?: CuredNotice[];
   vampireCheckMessage: string | null;
+  zombieCheckMessage?: string | null;
 }
 
 export interface FinalPlayerSummary {
@@ -342,6 +345,7 @@ export interface GameStateView {
   myRole: Role | null;
   myIsRisenRevenant?: boolean;
   myIsZombie?: boolean;
+  myKnownNecromancerId?: string | null;
   myIsGhost?: boolean;
   myKnockedOut?: boolean;
   myPossessedBy?: string | null;

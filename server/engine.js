@@ -100,6 +100,7 @@ export class GameManager {
       curedNeedsExtraWound: false,
       knowsTeammates: false,
       knownAllyIds: [],
+      knownNecromancerId: null,
       wounds: 0,
       biteTokens: 0,
       underTerror: false,
@@ -668,6 +669,7 @@ export class GameManager {
       // Rulebook setup: ONLY Original Vampires identify each other at game start!
       p.knowsTeammates = p.role === 'vampire';
       p.knownAllyIds = [];
+      p.knownNecromancerId = null;
       p.wounds = 0;
       p.biteTokens = 0;
       p.underTerror = false;
@@ -3020,6 +3022,7 @@ export class GameManager {
     // - Non-Turned Humans and non-Turned Hunters are cleared to [].
     // - Other Vampires do NOT learn that a Turned Hunter is a Hunter (they appear as a Vampire ally).
     let vampireCheckMessage = null;
+    let zombieCheckMessage = null;
     if (newlyEliminated.length > 0 || room.roundRevenantRisenNotices.length > 0) {
       vampireCheckMessage = runVampireCheckSummary(room.players);
       const eyesOpenVampires = room.players.filter((pl) => isVampireNow(pl));
@@ -3034,6 +3037,21 @@ export class GameManager {
           pl.knownAllyIds = [];
         }
       }
+
+      // Necromancer Expansion: Automated Zombie Check whenever a player dies!
+      // Reveals the Necromancer's identity ONLY to Zombie players (kept for the rest of the game).
+      if (room.necromancerEnabled) {
+        const necro = room.players.find((pl) => pl.role === 'necromancer');
+        if (necro) {
+          for (const pl of room.players) {
+            if (pl.isZombie) {
+              pl.knownNecromancerId = necro.id;
+            }
+          }
+          zombieCheckMessage =
+            'Zombie Check complete — the Necromancer revealed themselves to the Zombies.';
+        }
+      }
     }
 
     room.lastRoundReport = {
@@ -3044,6 +3062,7 @@ export class GameManager {
       holyWaterReveals: room.roundHolyWaterReveals || [],
       curedNotices: room.roundCuredNotices || [],
       vampireCheckMessage,
+      zombieCheckMessage,
     };
 
     const outcome = checkWinCondition(room.players, { revenantWon: Boolean(room.revenantWon) });
@@ -3265,15 +3284,21 @@ export class GameManager {
 
     // Frozen snapshot: updated ONLY at setup and after a player is slain & Vampire Check completes!
     const knownAllyIds = viewer ? [...(viewer.knownAllyIds || [])] : [];
+    const knownNecromancerId = viewer?.knownNecromancerId || null;
 
     const players = room.players.map((p) => {
       const isSelf = p.id === viewerId;
       const isAlly = knownAllyIds.includes(p.id);
-      const canSeeRole = isSelf || isGameOver || !p.alive || p.roleRevealed || isAlly;
+      const isKnownNecromancer = Boolean(knownNecromancerId && p.id === knownNecromancerId);
+      const canSeeRole =
+        isSelf || isGameOver || !p.alive || p.roleRevealed || isAlly || isKnownNecromancer;
       // CRITICAL: Never leak that a living, unrevealed Turned Hunter is a Hunter to other Vampires!
       // They appear disguised as a 'vampire' ally in the Vampire Check snapshot.
-      const disguisedAllyRole =
-        isAlly && !isSelf && !isGameOver && p.alive && !p.roleRevealed ? 'vampire' : p.role;
+      const disguisedAllyRole = isKnownNecromancer
+        ? p.role
+        : isAlly && !isSelf && !isGameOver && p.alive && !p.roleRevealed
+          ? 'vampire'
+          : p.role;
       return {
         id: p.id,
         name: p.name,
@@ -3282,6 +3307,7 @@ export class GameManager {
         isHost: p.id === room.hostId,
         isSelf,
         isAlly,
+        isKnownNecromancer,
         connected: p.connected,
         alive: p.alive,
         isZombie: Boolean(p.isZombie),
@@ -3352,6 +3378,7 @@ export class GameManager {
       myRole: viewer?.role || null,
       myIsRisenRevenant: viewer ? isRisenRevenant(viewer) : false,
       myIsZombie: viewer ? isZombie(viewer) : false,
+      myKnownNecromancerId: knownNecromancerId,
       myIsGhost: viewer ? Boolean(viewer.isGhost) : false,
       myKnockedOut: viewer ? Boolean(viewer.knockedOut) : false,
       myPossessedBy: viewer ? viewer.possessedBy : null,

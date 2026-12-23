@@ -65,6 +65,11 @@ export function ScoreOverlay({
             <Text style={styles.vampCheckText}>{report.vampireCheckMessage}</Text>
           </View>
         )}
+        {!isFinal && report && report.zombieCheckMessage && (
+          <View style={styles.zombieCheckBox}>
+            <Text style={styles.zombieCheckText}>🧟 {report.zombieCheckMessage}</Text>
+          </View>
+        )}
 
         {/* Slain Banner */}
         {!isFinal && report && report.newlyEliminated.length > 0 && (
@@ -76,11 +81,13 @@ export function ScoreOverlay({
                 <Text key={s.playerId} style={styles.slainLine}>
                   {s.crest} <Text style={styles.bold}>{s.playerName}</Text> fell —{' '}
                   <Text style={{ color: r.accent, fontFamily: FONTS.bodyBold }}>
-                    {s.isTurnedHunter
-                      ? '🗡️🦇 Turned Hunter (Solo Team)'
-                      : s.wasTurned
-                        ? '🦇 Turned Vampire'
-                        : `${r.emoji} ${r.name}`}
+                    {s.isZombie
+                      ? '🧟 Zombie (Necromancer Team)'
+                      : s.isTurnedHunter
+                        ? '🗡️🦇 Turned Hunter (Solo Team)'
+                        : s.wasTurned
+                          ? '🦇 Turned Vampire'
+                          : `${r.emoji} ${r.name}`}
                   </Text>
                   !
                 </Text>
@@ -122,13 +129,15 @@ export function ScoreOverlay({
             </Text>
             {gameState.finalResults.players.map((p) => {
               const r = ROLE_DEFS[p.role];
-              const roleLabel = p.isTurnedHunter
-                ? 'Turned Hunter (Solo)'
-                : p.turnedCount > 0
-                  ? 'Turned Vampire'
-                  : p.curedOriginal
-                    ? 'Cured Vampire'
-                    : r.name;
+              const roleLabel = p.isZombie
+                ? `Zombie (was ${r.name})`
+                : p.isTurnedHunter
+                  ? 'Turned Hunter (Solo)'
+                  : p.turnedCount > 0
+                    ? 'Turned Vampire'
+                    : p.curedOriginal
+                      ? 'Cured Vampire'
+                      : r.name;
               return (
                 <View
                   key={p.id}
@@ -300,6 +309,22 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.display,
     fontSize: 11,
     color: COLORS.goldBright,
+    textAlign: 'center',
+    letterSpacing: 0.7,
+    lineHeight: 16,
+  },
+  zombieCheckBox: {
+    backgroundColor: 'rgba(20, 32, 10, 0.75)',
+    borderWidth: 1.3,
+    borderColor: '#8CB84A',
+    borderRadius: 12,
+    padding: 11,
+    alignItems: 'center',
+  },
+  zombieCheckText: {
+    fontFamily: FONTS.display,
+    fontSize: 11,
+    color: '#B9E86F',
     textAlign: 'center',
     letterSpacing: 0.7,
     lineHeight: 16,

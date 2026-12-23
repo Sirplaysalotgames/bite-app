@@ -349,6 +349,33 @@ export function GameTableScreen({
           </View>
         )}
 
+        {/* Prominent Zombie Identity Banner */}
+        {gameState.myIsZombie && (() => {
+          const master = gameState.myKnownNecromancerId
+            ? gameState.players.find((p) => p.id === gameState.myKnownNecromancerId)
+            : gameState.players.find((p) => p.revealedRole === 'necromancer');
+          return (
+            <View style={styles.zombieBanner}>
+              <Text style={styles.zombieBannerTitle}>🧟 YOU ARE A ZOMBIE</Text>
+              <Text style={styles.zombieBannerSub}>
+                Necromancer Team • {gameState.myWounds}/4 Wounds to Die • Black Zombie Deck (Draw 3, Play 2)
+              </Text>
+              {master ? (
+                <View style={styles.zombieMasterPill}>
+                  <Text style={styles.zombieMasterText}>
+                    💀 YOUR MASTER: {master.crest} {master.name.toUpperCase()}
+                    {!master.alive ? ' (SLAIN)' : ''}
+                  </Text>
+                </View>
+              ) : (
+                <Text style={styles.zombieMasterHidden}>
+                  Necromancer identity hidden until the next Zombie Check (when a player dies)
+                </Text>
+              )}
+            </View>
+          );
+        })()}
+
         {/* Secret Role Peek Banner */}
         {myRoleDef && (
           <Pressable
@@ -424,7 +451,11 @@ export function GameTableScreen({
                   />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.roleClosedText}>SECRET ROLE — TAP TO PEEK</Text>
+                  <Text style={styles.roleClosedText}>
+                    {gameState.myIsZombie
+                      ? `ZOMBIE (WAS ${myRoleDef.name.toUpperCase()}) — TAP TO PEEK`
+                      : 'SECRET ROLE — TAP TO PEEK'}
+                  </Text>
                   <View style={styles.inlineStatRow}>
                     <Text style={styles.peekSub}>Keep hidden • </Text>
                     <WoundTokenIcon size={14} />
@@ -1692,6 +1723,51 @@ const styles = StyleSheet.create({
   scroll: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 16, gap: 9 },
   daylightBanner: { backgroundColor: 'rgba(240, 207, 107, 0.2)', borderWidth: 1, borderColor: COLORS.goldBright, borderRadius: 10, padding: 8, alignItems: 'center' },
   daylightText: { fontFamily: FONTS.bodyBold, fontSize: 13.5, color: COLORS.goldBright },
+  zombieBanner: {
+    backgroundColor: 'rgba(10, 18, 6, 0.96)',
+    borderWidth: 2,
+    borderColor: '#8CB84A',
+    borderRadius: 14,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    gap: 4,
+  },
+  zombieBannerTitle: {
+    fontFamily: FONTS.display,
+    fontSize: 17,
+    letterSpacing: 1.8,
+    color: '#B9E86F',
+    textAlign: 'center',
+  },
+  zombieBannerSub: {
+    fontFamily: FONTS.bodyBold,
+    fontSize: 12.5,
+    color: '#DCEBC2',
+    textAlign: 'center',
+  },
+  zombieMasterPill: {
+    marginTop: 4,
+    backgroundColor: 'rgba(217, 142, 43, 0.22)',
+    borderWidth: 1,
+    borderColor: '#D98E2B',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  zombieMasterText: {
+    fontFamily: FONTS.display,
+    fontSize: 10.5,
+    letterSpacing: 1,
+    color: '#FFD28A',
+  },
+  zombieMasterHidden: {
+    marginTop: 2,
+    fontFamily: FONTS.bodyItalic,
+    fontSize: 12,
+    color: '#A9B896',
+    textAlign: 'center',
+  },
   roleBanner: { borderWidth: 1.3, borderRadius: 13, paddingHorizontal: 12, paddingVertical: 9 },
   roleBannerHidden: { backgroundColor: 'rgba(28, 12, 22, 0.92)', borderColor: COLORS.goldHairline },
   roleClosedRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },

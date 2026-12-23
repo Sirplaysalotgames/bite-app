@@ -1504,4 +1504,56 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(rn.finalResults.winner, 'necromancer', 'Necromancer & Zombies win!');
 }
 
+// 27. Zombie Check reveals Necromancer ONLY to Zombies (and persists for the rest of the game!)
+{
+  const gmZ = new GameManager(() => {});
+  const { room: rz, playerId: hz } = gmZ.createRoom({ hostName: 'Vesper', crest: '💀' });
+  gmZ.joinRoom({ code: rz.code, name: 'Zmb', crest: '🧟' });
+  gmZ.joinRoom({ code: rz.code, name: 'Vamp', crest: '🦇' });
+  gmZ.joinRoom({ code: rz.code, name: 'Victim', crest: '🕯️' });
+  assert.ok(gmZ.setExpansion(rz.code, hz, { necromancerEnabled: true, ghostEnabled: true }).ok);
+  assert.ok(gmZ.startGame(rz.code, hz).ok);
+  const [necro, zmb, vamp, victim] = rz.players;
+  necro.role = 'necromancer'; necro.roleRevealed = false; necro.isZombie = false; necro.alive = true; necro.wounds = 0;
+  zmb.role = 'human'; zmb.roleRevealed = true; zmb.isZombie = true; zmb.alive = true; zmb.wounds = 0; zmb.knownNecromancerId = null;
+  vamp.role = 'vampire'; vamp.roleRevealed = false; vamp.isZombie = false; vamp.alive = true; vamp.wounds = 0; vamp.knownNecromancerId = null;
+  victim.role = 'human'; victim.roleRevealed = false; victim.isZombie = false; victim.alive = true; victim.wounds = 2;
+
+  // Before any death: Zombie does NOT know who the Necromancer is
+  const zViewBefore = gmZ.getPlayerView(rz, zmb.id);
+  assert.equal(zViewBefore.myKnownNecromancerId, null, 'Zombie does not know Necromancer before Zombie Check');
+  assert.equal(zViewBefore.players.find((p) => p.id === necro.id).revealedRole, null);
+
+  // Victim dies -> triggers Vampire Check + Zombie Check!
+  rz.roundPasses = [{ senderId: vamp.id, cardUid: 'w_zc', cardId: 'wound', targetId: victim.id }];
+  gmZ.beginResolutionPipeline(rz);
+  assert.ok(rz.lastRoundReport.zombieCheckMessage, 'Zombie Check ran on player death');
+  assert.ok(
+    !rz.lastRoundReport.zombieCheckMessage.includes(necro.name),
+    'Public Zombie Check message does not leak Necromancer name'
+  );
+
+  // Zombie NOW knows the Necromancer's exact identity (NOT disguised as vampire!)
+  const zViewAfter = gmZ.getPlayerView(rz, zmb.id);
+  const zNecro = zViewAfter.players.find((p) => p.id === necro.id);
+  assert.equal(zViewAfter.myKnownNecromancerId, necro.id, 'Zombie knows Necromancer ID');
+  assert.equal(zNecro.isKnownNecromancer, true, 'Necromancer flagged isKnownNecromancer for Zombie');
+  assert.equal(zNecro.revealedRole, 'necromancer', 'Zombie sees true role necromancer (not disguised vampire)');
+  assert.equal(zNecro.isKnownVampire, false, 'Necromancer is not marked Vampire');
+
+  // Non-Zombie (Vampire) does NOT learn the Necromancer's identity!
+  const vViewAfter = gmZ.getPlayerView(rz, vamp.id);
+  const vNecro = vViewAfter.players.find((p) => p.id === necro.id);
+  assert.equal(vViewAfter.myKnownNecromancerId, null, 'Vampire does not learn Necromancer');
+  assert.equal(vNecro.isKnownNecromancer, false);
+  assert.equal(vNecro.revealedRole, null, 'Necromancer stays hidden from non-Zombies');
+
+  // Zombie keeps the knowledge even if later revived back to Human!
+  zmb.alive = false; zmb.isGhost = true;
+  necro.keepUp = [{ uid: 'gbr1', cardId: 'blood_ritual' }, { uid: 'gbr2', cardId: 'blood_ritual' }, { uid: 'gbr3', cardId: 'blood_ritual' }];
+  gmZ.tryTriggerBloodRitual(rz, necro);
+  const zViewRevived = gmZ.getPlayerView(rz, zmb.id);
+  assert.equal(zViewRevived.myKnownNecromancerId, necro.id, 'Former Zombie retains Necromancer knowledge for rest of game');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

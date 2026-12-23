@@ -113,7 +113,12 @@ export function TableInspectorModal({
               return (
                 <View
                   key={p.id}
-                  style={[styles.playerCard, !p.alive && styles.playerDead]}
+                  style={[
+                    styles.playerCard,
+                    !p.alive && styles.playerDead,
+                    p.isZombie && p.alive && { borderColor: '#8CB84A' },
+                    p.isKnownNecromancer && !p.isSelf && { borderColor: '#D98E2B' },
+                  ]}
                 >
                   <View style={styles.playerHead}>
                     <Text style={styles.crest}>{p.crest}</Text>
@@ -127,6 +132,10 @@ export function TableInspectorModal({
                       {p.isZombie && p.alive ? (
                         <Text style={[styles.roleNote, { color: '#8CB84A' }]}>
                           Zombie (Necromancer Team • 4 wounds to kill)
+                        </Text>
+                      ) : p.isKnownNecromancer && !p.isSelf ? (
+                        <Text style={[styles.roleNote, { color: '#F0B65E' }]}>
+                          💀 Necromancer (Your Master)
                         </Text>
                       ) : rDef ? (
                         <Text style={[styles.roleNote, { color: rDef.accent }]}>
