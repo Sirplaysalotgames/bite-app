@@ -636,25 +636,45 @@ export function GameTableScreen({
                 onLongPress={() => openInspector(p.id)}
                 style={[
                   styles.targetCard,
+                  p.isZombie && p.alive && {
+                    borderColor: '#8CB84A',
+                    borderWidth: 2,
+                    backgroundColor: 'rgba(18, 34, 10, 0.92)',
+                  },
+                  p.isKnownNecromancer && !p.isSelf && p.alive && {
+                    borderColor: '#D98E2B',
+                    borderWidth: 2,
+                    backgroundColor: 'rgba(48, 30, 8, 0.9)',
+                  },
                   !p.alive && styles.targetDead,
                   Boolean(assignedCard) && styles.targetSelected,
                   isPlayPhase && !playLocked && usedByOtherCard(p.id) && styles.targetNoSelf,
                 ]}
               >
                 <View style={styles.targetTop}>
-                  <Text style={styles.targetCrest}>{p.crest}</Text>
+                  <Text style={styles.targetCrest}>{p.isZombie && p.alive ? '🧟' : p.crest}</Text>
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={1} style={styles.targetName}>
                       {p.name}
                       {p.isSelf ? ' (You)' : ''}
                     </Text>
+                    {p.isZombie && p.alive && (
+                      <Text style={[styles.allyTag, { color: '#B9E86F', fontSize: 10.5 }]}>
+                        🧟 ZOMBIE • 4 WND TO KILL
+                      </Text>
+                    )}
+                    {p.isKnownNecromancer && !p.isSelf && p.alive && (
+                      <Text style={[styles.allyTag, { color: '#FFD28A' }]}>
+                        💀 NECROMANCER (MASTER)
+                      </Text>
+                    )}
                     {p.isAlly && !p.isSelf && p.alive && (
                       <Text style={styles.allyTag}>VAMPIRE ALLY</Text>
                     )}
                     {p.turnedRevealed && p.alive && (
                       <Text style={styles.slainTag}>REVEALED: TURNED</Text>
                     )}
-                    {p.roleRevealed && p.alive && !p.isAlly && rDef && (
+                    {p.roleRevealed && p.alive && !p.isAlly && !p.isZombie && rDef && (
                       <Text style={[styles.allyTag, { color: rDef.accent }]}>
                         REVEALED: {p.curedOriginal ? 'HUMAN (CURED)' : rDef.name.toUpperCase()}
                       </Text>
@@ -664,7 +684,7 @@ export function GameTableScreen({
                     )}
                     {!p.alive && (
                       <Text style={[styles.slainTag, p.isGhost && { color: '#E5E9F0' }]}>
-                        {p.isGhost ? '👻 GHOST' : 'SLAIN'} {rDef ? `• ${rDef.name}` : ''}
+                        {p.isGhost ? '👻 GHOST' : 'SLAIN'}{p.isZombie ? ' • ZOMBIE' : rDef ? ` • ${rDef.name}` : ''}
                       </Text>
                     )}
                   </View>

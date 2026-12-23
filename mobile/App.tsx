@@ -350,6 +350,9 @@ export default function App() {
           actorName: zn.playerName,
           actorCrest: zn.crest,
           curedName: zn.reason,
+          zombieRole: zn.role,
+          zombieCauseCardId: zn.causeCardId || 'sigil',
+          zombieCauseCardUid: zn.causeCardUid || null,
         });
       }
       for (const dn of disintNotices) {

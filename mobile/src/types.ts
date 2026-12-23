@@ -288,7 +288,10 @@ export interface ZombieNotice {
   playerId: string;
   playerName: string;
   crest: string;
+  role?: Role;
   reason: string;
+  causeCardId?: 'sigil' | 'infect';
+  causeCardUid?: string | null;
 }
 
 export interface DisintegrationNotice {

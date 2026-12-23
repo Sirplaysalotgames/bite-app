@@ -1554,6 +1554,43 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   gmZ.tryTriggerBloodRitual(rz, necro);
   const zViewRevived = gmZ.getPlayerView(rz, zmb.id);
   assert.equal(zViewRevived.myKnownNecromancerId, necro.id, 'Former Zombie retains Necromancer knowledge for rest of game');
+
+  // Turning Zombie via ONLY 3 Infect: clears ALL cards, runs Vampire+Zombie Check, knows Necro immediately, causeCardId='infect'
+  const victim2 = rz.players.find((p) => p.id === zmb.id);
+  victim2.role = 'hunter'; victim2.isZombie = false; victim2.alive = true; victim2.wounds = 0;
+  victim2.knownNecromancerId = null;
+  victim2.keepDown = [{ uid: 'bib_lost', cardId: 'bible' }];
+  victim2.keepUp = [
+    { uid: 'zmb_inf_a', cardId: 'infect' },
+    { uid: 'zmb_inf_b', cardId: 'infect' },
+    { uid: 'curse_lost', cardId: 'curse' },
+  ];
+  rz.roundZombieNotices = [];
+  rz.roundPasses = [{ senderId: vamp.id, cardUid: 'zmb_inf_c', cardId: 'infect', targetId: victim2.id }];
+  gmZ.beginResolutionPipeline(rz);
+  const bibPr = rz.pendingPrompts.find((p) => p.type === 'choose_defense' && p.playerId === victim2.id);
+  if (bibPr) gmZ.submitPromptChoice(rz.code, victim2.id, bibPr.id, { skip: true });
+  assert.equal(victim2.isZombie, true);
+  assert.equal(victim2.keepUp.length, 0, 'New Zombie loses ALL face-up cards');
+  assert.equal(victim2.keepDown.length, 0, 'New Zombie loses ALL face-down cards');
+  assert.equal(victim2.knownNecromancerId, necro.id, 'New Zombie IMMEDIATELY knows the Necromancer');
+  assert.ok(rz.lastRoundReport.vampireCheckMessage, 'Vampire Check ran when player turned into Zombie');
+  assert.ok(rz.lastRoundReport.zombieCheckMessage, 'Zombie Check ran when player turned into Zombie');
+  assert.equal(rz.roundZombieNotices[0].role, 'hunter', 'Zombie notice records original role');
+  assert.equal(rz.roundZombieNotices[0].causeCardId, 'infect', '3 Infect alone sets causeCardId=infect');
+
+  // Both Sigil AND 3 Infect at the same time -> Sigil takes priority!
+  victim2.isZombie = false; victim2.alive = true; victim2.wounds = 2; victim2.role = 'human';
+  victim2.keepUp = [
+    { uid: 'zmb_sigil_prio', cardId: 'sigil' },
+    { uid: 'zmb_inf_x', cardId: 'infect' },
+    { uid: 'zmb_inf_y', cardId: 'infect' },
+  ];
+  rz.roundZombieNotices = [];
+  rz.roundPasses = [{ senderId: vamp.id, cardUid: 'zmb_inf_z', cardId: 'infect', targetId: victim2.id }];
+  gmZ.beginResolutionPipeline(rz);
+  assert.equal(rz.roundZombieNotices[0].causeCardId, 'sigil', 'Sigil takes priority when BOTH Sigil and 3 Infect trigger');
+  assert.equal(rz.roundZombieNotices[0].causeCardUid, 'zmb_sigil_prio', 'Exact Sigil UID preserved for white vs red border');
 }
 
 console.log('✓ All Official Bite Rulebook tests passed!');

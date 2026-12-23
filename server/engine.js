@@ -2782,7 +2782,13 @@ export class GameManager {
     b.preDamageSettled = true;
   }
 
-  becomeZombie(room, p, reason) {
+  becomeZombie(room, p, reason, causeInfo = {}) {
+    // Check Remains before clearing all cards (player died to become a Zombie!)
+    if (p.keepUp.some((c) => c.cardId === 'remains')) {
+      const revAlive = room.players.some((pl) => isRisenRevenant(pl) && pl.alive);
+      if (revAlive) room.revenantWon = true;
+    }
+
     p.isZombie = true;
     p.alive = true;
     p.roleRevealed = true;
@@ -2799,23 +2805,35 @@ export class GameManager {
     p.possessedBy = null;
     p.possessionPendingFrom = null;
     p.possessionCardUid = null;
+
+    // Rule: When a player becomes a Zombie, they lose ALL of their cards!
     for (const c of p.keepDown) this.discardCardForPlayer(room, p, c);
     p.keepDown = [];
-    const keptUp = [];
-    for (const c of p.keepUp) {
-      if (c.cardId === 'remains') keptUp.push(c);
-      else this.discardCardForPlayer(room, p, c);
-    }
-    p.keepUp = keptUp;
+    for (const c of p.keepUp) this.discardCardForPlayer(room, p, c);
+    p.keepUp = [];
+    for (const c of p.hand) this.discardCardForPlayer(room, p, c);
     p.hand = [];
+    for (const c of p.chosenCards) this.discardCardForPlayer(room, p, c);
     p.chosenCards = [];
     p.pendingDraftUid = null;
     p.pendingPlayAssignments = null;
+
+    // Guarantee: NO Zombie can ever exist without knowing who the Necromancer is!
+    const necro = room.players.find((pl) => pl.role === 'necromancer');
+    if (necro) {
+      p.knownNecromancerId = necro.id;
+    }
+
+    const causeCardId = causeInfo.causeCardId || 'sigil';
+    const causeCardUid = causeInfo.causeCardUid || null;
     room.roundZombieNotices.push({
       playerId: p.id,
       playerName: p.name,
       crest: p.crest,
+      role: p.role,
       reason,
+      causeCardId,
+      causeCardUid,
     });
     room.roundEvents.push(
       `🧟 ${p.name} rose as a ZOMBIE on the Necromancer's team (${reason})! Needs 4 wounds to kill.`
@@ -2900,8 +2918,10 @@ export class GameManager {
 
       // Check 3+ face-up Infect cards -> discard all, die, and become a Zombie (if eligible & Necromancer alive)!
       let infectedOut = false;
+      let lastInfectUid = null;
       const infectCards = p.keepUp.filter((c) => c.cardId === 'infect');
       if (infectCards.length >= 3) {
+        lastInfectUid = infectCards[infectCards.length - 1]?.uid || null;
         p.keepUp = p.keepUp.filter((c) => {
           if (c.cardId === 'infect') {
             this.discardCardForPlayer(room, null, c);
@@ -2940,7 +2960,8 @@ export class GameManager {
       }
 
       let turnedZombie = false;
-      const hasSigil = p.keepUp.some((c) => c.cardId === 'sigil');
+      const sigilCard = p.keepUp.find((c) => c.cardId === 'sigil') || null;
+      const hasSigil = Boolean(sigilCard);
       const canRiseAsZombie =
         necroAliveBefore &&
         p.role !== 'necromancer' &&
@@ -2948,7 +2969,17 @@ export class GameManager {
         !p.isZombie;
 
       if (infectedOut || (died && hasSigil && canRiseAsZombie)) {
-        this.becomeZombie(room, p, infectedOut ? '3 Infect cards' : 'Sigil on death');
+        // Priority: if both Sigil and 3 Infect apply at once, display Sigil!
+        const useSigil = hasSigil;
+        this.becomeZombie(
+          room,
+          p,
+          useSigil ? 'Sigil on death' : '3 Infect cards',
+          {
+            causeCardId: useSigil ? 'sigil' : 'infect',
+            causeCardUid: useSigil ? sigilCard.uid : lastInfectUid,
+          }
+        );
         turnedZombie = true;
         died = false;
       } else if (died) {
@@ -3023,7 +3054,11 @@ export class GameManager {
     // - Other Vampires do NOT learn that a Turned Hunter is a Hunter (they appear as a Vampire ally).
     let vampireCheckMessage = null;
     let zombieCheckMessage = null;
-    if (newlyEliminated.length > 0 || room.roundRevenantRisenNotices.length > 0) {
+    if (
+      newlyEliminated.length > 0 ||
+      room.roundRevenantRisenNotices.length > 0 ||
+      room.roundZombieNotices.length > 0
+    ) {
       vampireCheckMessage = runVampireCheckSummary(room.players);
       const eyesOpenVampires = room.players.filter((pl) => isVampireNow(pl));
       for (const pl of room.players) {

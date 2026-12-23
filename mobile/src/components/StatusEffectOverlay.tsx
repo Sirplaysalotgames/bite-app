@@ -63,6 +63,9 @@ export interface StatusEffectEvent {
   slainRole?: Role;
   slainWasTurned?: boolean;
   slainIsSelf?: boolean;
+  zombieRole?: Role;
+  zombieCauseCardId?: 'sigil' | 'infect';
+  zombieCauseCardUid?: string | null;
   revealedName?: string;
   revealedCrest?: string;
   revealedRole?: Role;
@@ -619,6 +622,15 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                     />
                   </View>
                 )}
+                {isZombieRisen && event.zombieRole && ROLE_DEFS[event.zombieRole]?.image && (
+                  <View style={[styles.hwBadgeCard, { borderColor: ROLE_DEFS[event.zombieRole].accent }]}>
+                    <Image
+                      source={ROLE_DEFS[event.zombieRole].image}
+                      style={styles.turnedCardImg}
+                      resizeMode="contain"
+                    />
+                  </View>
+                )}
                 {isHolyWater && CARD_DEFS.holy_water.fullCardImage && (
                   <View style={styles.hwBadgeCard}>
                     <Image
@@ -651,7 +663,9 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                             ? ROLE_DEFS[event.resultRole].image
                             : CARD_DEFS.turned.fullCardImage
                         : isZombieRisen
-                        ? CARD_DEFS.infect.fullCardImage
+                        ? getCardImage(event.zombieCauseCardId || 'sigil', {
+                            cardUid: event.zombieCauseCardUid || undefined,
+                          }) || CARD_DEFS.sigil.fullCardImage
                         : isDisintegration
                         ? CARD_DEFS.disintegration.fullCardImage
                         : isGhostRevived
