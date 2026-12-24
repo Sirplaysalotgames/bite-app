@@ -4058,11 +4058,41 @@ export class GameManager {
           p.biteTokens = 0;
           p.turnedCount = 0;
           p.turnedRevealed = false;
-          p.keepUp = p.keepUp.filter((c) => c.cardId !== 'curse' && c.cardId !== 'mind_control' && c.cardId !== 'suspicion' && c.cardId !== 'possession');
-          p.keepDown = p.keepDown.filter((c) => c.cardId !== 'turned');
+          // Force-discard any cards the risen Revenant cannot normally have in front of them
+          // (all keepUp cards including Ghost/Zombie/Krampus/Werewolf/status cards, plus foreign-deck or Turned/Wolf Bite keepDown cards).
+          const keepUpKept = [];
+          for (const c of p.keepUp) {
+            if (c.cardId === 'remains') {
+              keepUpKept.push(c);
+            } else {
+              this.discardCardForPlayer(room, p, c);
+            }
+          }
+          p.keepUp = keepUpKept;
+          const keepDownKept = [];
+          for (const c of p.keepDown) {
+            const uid = c.uid || '';
+            const isForeignDeck =
+              uid.startsWith('ghost_') ||
+              uid.startsWith('zmb_') ||
+              uid.startsWith('krm_') ||
+              uid.startsWith('wolf_');
+            if (isForeignDeck || c.cardId === 'turned' || c.cardId === 'wolf_bite') {
+              this.discardCardForPlayer(room, p, c);
+            } else {
+              keepDownKept.push(c);
+            }
+          }
+          p.keepDown = keepDownKept;
           p.possessionPendingFrom = null;
           p.possessedBy = null;
           p.possessionCardUid = null;
+          p.knockedOut = false;
+          p.knockedOutPending = false;
+          p.poisonedThisRound = false;
+          p.underTerror = false;
+          p.wolfTransformed = false;
+          p.isHybrid = false;
           room.deck = shuffle([...room.deck, makeRemainsCard()]);
           room.roundRevenantRisenNotices.push({
             playerId: p.id,

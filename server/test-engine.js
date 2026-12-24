@@ -2115,6 +2115,47 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   rkw.roundPasses = [{ senderId: kk.id, cardUid: 'krm_sb_2', cardId: 'silver_bells', targetId: wk.id }];
   gmKW.beginResolutionPipeline(rkw);
   assert.equal(wk.alive, false, 'Krampus Silver Bells killed Werewolf at 4+ wounds!');
+
+  // Revenant rising force-discards any invalid cards in front of them (Ghost, Zombie, Krampus, Werewolf, status, Turned, Wolf Bite)
+  // while routing each card back to its own deck's discard pile and keeping normal main-deck keepDown cards (e.g., Bible)!
+  const gmRR = new GameManager(() => {});
+  const { room: rrr, playerId: hrr } = gmRR.createRoom({ hostName: 'RevR', crest: '🪦' });
+  for (let i = 0; i < 3; i++) gmRR.addBot(rrr.code, hrr);
+  assert.ok(gmRR.setExpansion(rrr.code, hrr, { revenantEnabled: true, ghostEnabled: true, necromancerEnabled: true, werewolfEnabled: true }).ok);
+  assert.ok(gmRR.startGame(rrr.code, hrr).ok);
+  const [rvP, atkP] = rrr.players;
+  rvP.role = 'revenant'; rvP.revenantRisen = false; rvP.alive = true; rvP.wounds = 2;
+  rvP.keepUp = [
+    { uid: 'ghost_br_r', cardId: 'blood_ritual' },
+    { uid: 'zmb_inf_r', cardId: 'infect' },
+    { uid: 'curse_r', cardId: 'curse' },
+    { uid: 'krm_sn_r', cardId: 'spoiled_nog' },
+    { uid: 'wolf_ven_r', cardId: 'wolf_venom' },
+  ];
+  rvP.keepDown = [
+    { uid: 'bible_keep', cardId: 'bible' },
+    { uid: 'turned_drop', cardId: 'turned' },
+    { uid: 'wb_drop', cardId: 'wolf_bite' },
+    { uid: 'wolf_ts_drop', cardId: 'tough_skin' },
+    { uid: 'ghost_kd_drop', cardId: 'dodge' },
+    { uid: 'zmb_kd_drop', cardId: 'dodge' },
+    { uid: 'krm_fc_drop', cardId: 'fruit_cake' },
+  ];
+  rrr.roundPasses = [{ senderId: atkP.id, cardUid: 'wnd_rev_rise', cardId: 'wound', targetId: rvP.id }];
+  gmRR.beginResolutionPipeline(rrr);
+  const biblePrompt = rrr.pendingPrompts.find((pr) => pr.type === 'choose_defense');
+  if (biblePrompt) gmRR.submitPromptChoice(rrr.code, rvP.id, biblePrompt.id, { skip: true });
+  assert.equal(rvP.revenantRisen, true, 'Revenant rose on 3rd wound');
+  assert.equal(rvP.keepUp.length, 0, 'All invalid keepUp cards cleared when Revenant rises');
+  assert.deepEqual(rvP.keepDown.map((c) => c.uid), ['bible_keep'], 'Only valid main-deck keepDown cards remain');
+  assert.ok(rrr.ghostDiscard.some((c) => c.uid === 'ghost_br_r'), 'Ghost card returned to ghostDiscard');
+  assert.ok(rrr.ghostDiscard.some((c) => c.uid === 'ghost_kd_drop'), 'Ghost keepDown returned to ghostDiscard');
+  assert.ok(rrr.zombieDiscard.some((c) => c.uid === 'zmb_inf_r'), 'Zombie card returned to zombieDiscard');
+  assert.ok(rrr.zombieDiscard.some((c) => c.uid === 'zmb_kd_drop'), 'Zombie keepDown returned to zombieDiscard');
+  assert.ok(rrr.krampusDiscard.some((c) => c.uid === 'krm_sn_r'), 'Krampus card returned to krampusDiscard');
+  assert.ok(rrr.krampusDiscard.some((c) => c.uid === 'krm_fc_drop'), 'Krampus keepDown returned to krampusDiscard');
+  assert.ok(rrr.werewolfDiscard.some((c) => c.uid === 'wolf_ven_r'), 'Werewolf card returned to werewolfDiscard');
+  assert.ok(rrr.werewolfDiscard.some((c) => c.uid === 'wolf_ts_drop'), 'Werewolf keepDown returned to werewolfDiscard');
 }
 
 console.log('✓ All Official Bite Rulebook tests passed!');
