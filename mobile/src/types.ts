@@ -272,7 +272,6 @@ export interface RoundReport {
   curedNotices?: CuredNotice[];
   vampireCheckMessage: string | null;
   zombieCheckMessage?: string | null;
-  wolfCheckMessage?: string | null;
 }
 
 export interface FinalPlayerSummary {

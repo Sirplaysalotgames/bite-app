@@ -1980,7 +1980,7 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(wm.wolfTransformed, true, 'Full Moon transformed Wolf Bite holder');
   const waView2 = gmW4.getPlayerView(r4, wa.id);
   assert.equal(waView2.passLeftTargetName, wm.name, '2+ transformed wolves pass left to each other in Wolf ring');
-  assert.ok(waView2.myKnownWolfAllyIds.includes(wm.id), 'Wolf Check reveals transformed pack ally');
+  assert.ok(waView2.myKnownWolfAllyIds.includes(wm.id), 'Transforming immediately reveals pack ally');
 
   // Tough Skin blocks 1 wound; Wolf Venom blocks heal & defenses until Wolfsbane removes it
   wm.wounds = 1; wm.keepDown = [{ uid: 'wolf_ts', cardId: 'tough_skin' }]; wm.keepUp = [];

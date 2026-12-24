@@ -1775,6 +1775,16 @@ export class GameManager {
     room.roundEvents.push(
       `🐺🌕 ${p.name} transformed into a WEREWOLF and now plays from the blue Werewolf Deck!`
     );
+    const wolfPack = room.players.filter((pl) => isWolfNow(pl));
+    for (const pl of room.players) {
+      if (isWolfNow(pl)) {
+        pl.knownWolfAllyIds = wolfPack
+          .filter((other) => other.id !== pl.id)
+          .map((other) => other.id);
+      } else {
+        pl.knownWolfAllyIds = [];
+      }
+    }
   }
 
   becomeHybrid(room, p) {
@@ -4110,12 +4120,10 @@ export class GameManager {
     // - Other Vampires do NOT learn that a Turned Hunter is a Hunter (they appear as a Vampire ally).
     let vampireCheckMessage = null;
     let zombieCheckMessage = null;
-    let wolfCheckMessage = null;
     if (
       newlyEliminated.length > 0 ||
       room.roundRevenantRisenNotices.length > 0 ||
       room.roundZombieNotices.length > 0 ||
-      room.roundWolfTransformNotices.length > 0 ||
       room.roundHybridNotices.length > 0
     ) {
       vampireCheckMessage = runVampireCheckSummary(room.players);
@@ -4146,23 +4154,6 @@ export class GameManager {
             'Zombie Check complete — the Necromancer revealed themselves to the Zombies.';
         }
       }
-
-      // Werewolf Expansion: Automated Wolf Check whenever a player dies or transforms!
-      if (room.werewolfEnabled) {
-        const wolfPack = room.players.filter((pl) => isWolfNow(pl));
-        for (const pl of room.players) {
-          if (isWolfNow(pl)) {
-            pl.knownWolfAllyIds = wolfPack
-              .filter((other) => other.id !== pl.id)
-              .map((other) => other.id);
-          } else {
-            pl.knownWolfAllyIds = [];
-          }
-        }
-        if (wolfPack.length > 0) {
-          wolfCheckMessage = 'Wolf Check complete — the Werewolf pack identified each other.';
-        }
-      }
     }
 
     room.lastRoundReport = {
@@ -4174,7 +4165,6 @@ export class GameManager {
       curedNotices: room.roundCuredNotices || [],
       vampireCheckMessage,
       zombieCheckMessage,
-      wolfCheckMessage,
     };
 
     const outcome = checkWinCondition(room.players, { revenantWon: Boolean(room.revenantWon) });
