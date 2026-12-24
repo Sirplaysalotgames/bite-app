@@ -2116,8 +2116,8 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   gmKW.beginResolutionPipeline(rkw);
   assert.equal(wk.alive, false, 'Krampus Silver Bells killed Werewolf at 4+ wounds!');
 
-  // Revenant rising force-discards any invalid cards in front of them (Ghost, Zombie, Krampus, Werewolf, status, Turned, Wolf Bite)
-  // while routing each card back to its own deck's discard pile and keeping normal main-deck keepDown cards (e.g., Bible)!
+  // Revenant rising (1st death) force-discards ALL cards in front of them & in hand,
+  // routing each card back to its own deck's discard pile!
   const gmRR = new GameManager(() => {});
   const { room: rrr, playerId: hrr } = gmRR.createRoom({ hostName: 'RevR', crest: '🪦' });
   for (let i = 0; i < 3; i++) gmRR.addBot(rrr.code, hrr);
@@ -2133,7 +2133,7 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
     { uid: 'wolf_ven_r', cardId: 'wolf_venom' },
   ];
   rvP.keepDown = [
-    { uid: 'bible_keep', cardId: 'bible' },
+    { uid: 'bible_drop', cardId: 'bible' },
     { uid: 'turned_drop', cardId: 'turned' },
     { uid: 'wb_drop', cardId: 'wolf_bite' },
     { uid: 'wolf_ts_drop', cardId: 'tough_skin' },
@@ -2146,8 +2146,11 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   const biblePrompt = rrr.pendingPrompts.find((pr) => pr.type === 'choose_defense');
   if (biblePrompt) gmRR.submitPromptChoice(rrr.code, rvP.id, biblePrompt.id, { skip: true });
   assert.equal(rvP.revenantRisen, true, 'Revenant rose on 3rd wound');
-  assert.equal(rvP.keepUp.length, 0, 'All invalid keepUp cards cleared when Revenant rises');
-  assert.deepEqual(rvP.keepDown.map((c) => c.uid), ['bible_keep'], 'Only valid main-deck keepDown cards remain');
+  assert.equal(rvP.keepUp.length, 0, 'All keepUp cards discarded when Revenant rises');
+  assert.equal(rvP.keepDown.length, 0, 'All keepDown cards discarded when Revenant rises');
+  assert.equal(rvP.hand.length, 0, 'All hand cards discarded when Revenant rises');
+  assert.equal(rvP.chosenCards.length, 0, 'All chosenCards discarded when Revenant rises');
+  assert.ok(rrr.discard.some((c) => c.uid === 'bible_drop'), 'Main-deck keepDown card returned to main discard');
   assert.ok(rrr.ghostDiscard.some((c) => c.uid === 'ghost_br_r'), 'Ghost card returned to ghostDiscard');
   assert.ok(rrr.ghostDiscard.some((c) => c.uid === 'ghost_kd_drop'), 'Ghost keepDown returned to ghostDiscard');
   assert.ok(rrr.zombieDiscard.some((c) => c.uid === 'zmb_inf_r'), 'Zombie card returned to zombieDiscard');

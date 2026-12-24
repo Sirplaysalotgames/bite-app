@@ -4058,32 +4058,19 @@ export class GameManager {
           p.biteTokens = 0;
           p.turnedCount = 0;
           p.turnedRevealed = false;
-          // Force-discard any cards the risen Revenant cannot normally have in front of them
-          // (all keepUp cards including Ghost/Zombie/Krampus/Werewolf/status cards, plus foreign-deck or Turned/Wolf Bite keepDown cards).
-          const keepUpKept = [];
-          for (const c of p.keepUp) {
-            if (c.cardId === 'remains') {
-              keepUpKept.push(c);
-            } else {
-              this.discardCardForPlayer(room, p, c);
-            }
+          // Dying (even the Revenant's 1st death) force-discards ALL cards in front of the player & in hand.
+          while (p.keepUp.length > 0) {
+            this.discardCardForPlayer(room, p, p.keepUp.pop());
           }
-          p.keepUp = keepUpKept;
-          const keepDownKept = [];
-          for (const c of p.keepDown) {
-            const uid = c.uid || '';
-            const isForeignDeck =
-              uid.startsWith('ghost_') ||
-              uid.startsWith('zmb_') ||
-              uid.startsWith('krm_') ||
-              uid.startsWith('wolf_');
-            if (isForeignDeck || c.cardId === 'turned' || c.cardId === 'wolf_bite') {
-              this.discardCardForPlayer(room, p, c);
-            } else {
-              keepDownKept.push(c);
-            }
+          while (p.keepDown.length > 0) {
+            this.discardCardForPlayer(room, p, p.keepDown.pop());
           }
-          p.keepDown = keepDownKept;
+          while (p.hand.length > 0) {
+            this.discardCardForPlayer(room, p, p.hand.pop());
+          }
+          while (p.chosenCards.length > 0) {
+            this.discardCardForPlayer(room, p, p.chosenCards.pop());
+          }
           p.possessionPendingFrom = null;
           p.possessedBy = null;
           p.possessionCardUid = null;
