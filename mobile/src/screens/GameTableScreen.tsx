@@ -1751,45 +1751,55 @@ export function GameTableScreen({
                 activePrompt.type === 'choose_ruten_target' ||
                 activePrompt.type === 'choose_snowball_target' ||
                 activePrompt.type === 'choose_cracker_target') && (
-                <ScrollView style={{ maxHeight: 240, width: '100%' }}>
-                  <View style={styles.choiceList}>
-                    {gameState.players
-                      .filter(
-                        (p) =>
-                          activePrompt.type === 'choose_protect_target' ||
-                          activePrompt.type === 'choose_loyalty_target' ||
-                          activePrompt.type === 'choose_mistletoe_target' ||
-                          activePrompt.type === 'choose_ruten_target' ||
-                          activePrompt.type === 'choose_snowball_target' ||
-                          activePrompt.type === 'choose_cracker_target'
-                            ? Boolean(activePrompt.options?.some((o) => o.uid === p.id))
-                            : p.alive &&
-                              ((activePrompt.type !== 'choose_blood_lust_target' &&
-                                activePrompt.type !== 'choose_seeing_things_target' &&
-                                activePrompt.type !== 'choose_eye_for_an_eye_target') ||
-                                p.id !== activePrompt.playerId)
-                      )
-                      .map((p) => (
-                        <Pressable
-                          key={p.id}
-                          onPress={() => {
-                            playCardFlick();
-                            onSubmitChoice(activePrompt.id, { targetId: p.id });
-                          }}
-                          style={styles.choiceBtn}
-                        >
-                          <View style={styles.inlineStatRow}>
-                            <Text style={styles.choiceBtnText}>
-                              {p.crest} {p.name}
-                              {p.isSelf ? ' (You)' : ''} •{' '}
-                            </Text>
-                            <WoundTokenIcon size={14} />
-                            <Text style={styles.choiceBtnText}> {p.wounds}</Text>
-                          </View>
-                        </Pressable>
-                      ))}
-                  </View>
-                </ScrollView>
+                <View style={{ width: '100%', gap: 8 }}>
+                  <ScrollView style={{ maxHeight: 240, width: '100%' }}>
+                    <View style={styles.choiceList}>
+                      {gameState.players
+                        .filter(
+                          (p) =>
+                            activePrompt.type === 'choose_protect_target' ||
+                            activePrompt.type === 'choose_loyalty_target' ||
+                            activePrompt.type === 'choose_mistletoe_target' ||
+                            activePrompt.type === 'choose_ruten_target' ||
+                            activePrompt.type === 'choose_snowball_target' ||
+                            activePrompt.type === 'choose_cracker_target'
+                              ? Boolean(activePrompt.options?.some((o) => o.uid === p.id))
+                              : p.alive &&
+                                ((activePrompt.type !== 'choose_blood_lust_target' &&
+                                  activePrompt.type !== 'choose_seeing_things_target' &&
+                                  activePrompt.type !== 'choose_eye_for_an_eye_target') ||
+                                  p.id !== activePrompt.playerId)
+                        )
+                        .map((p) => (
+                          <Pressable
+                            key={p.id}
+                            onPress={() => {
+                              playCardFlick();
+                              onSubmitChoice(activePrompt.id, { targetId: p.id });
+                            }}
+                            style={styles.choiceBtn}
+                          >
+                            <View style={styles.inlineStatRow}>
+                              <Text style={styles.choiceBtnText}>
+                                {p.crest} {p.name}
+                                {p.isSelf ? ' (You)' : ''} •{' '}
+                              </Text>
+                              <WoundTokenIcon size={14} />
+                              <Text style={styles.choiceBtnText}> {p.wounds}</Text>
+                            </View>
+                          </Pressable>
+                        ))}
+                    </View>
+                  </ScrollView>
+                  {activePrompt.type === 'choose_loyalty_target' && (
+                    <Pressable
+                      onPress={() => onSubmitChoice(activePrompt.id, { skip: true })}
+                      style={styles.secondaryBtn}
+                    >
+                      <Text style={styles.secondaryBtnText}>DECLINE (KEEP LOYALTY)</Text>
+                    </Pressable>
+                  )}
+                </View>
               )}
 
               {activePrompt.type === 'choose_christmas_spirit' && (
