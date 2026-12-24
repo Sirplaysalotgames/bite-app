@@ -57,46 +57,50 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
           </View>
 
           <View style={styles.tabBar}>
-            <Pressable
-              onPress={() => switchTab('base')}
-              style={[styles.tabBtn, tab === 'base' && styles.tabBtnBaseActive]}
-            >
-              <Text style={[styles.tabText, tab === 'base' && styles.tabTextActive]}>
-                BASE GAME
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => switchTab('revenant')}
-              style={[styles.tabBtn, tab === 'revenant' && styles.tabBtnRevActive]}
-            >
-              <Text style={[styles.tabText, tab === 'revenant' && { color: '#7CE2A0' }]}>
-                REVENANT
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => switchTab('ghost')}
-              style={[styles.tabBtn, tab === 'ghost' && styles.tabBtnGhostActive]}
-            >
-              <Text style={[styles.tabText, tab === 'ghost' && { color: '#FFFFFF' }]}>
-                GHOST
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => switchTab('necromancer')}
-              style={[styles.tabBtn, tab === 'necromancer' && styles.tabBtnNecroActive]}
-            >
-              <Text style={[styles.tabText, tab === 'necromancer' && { color: '#F0B65E' }]}>
-                NECRO
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => switchTab('krampus')}
-              style={[styles.tabBtn, tab === 'krampus' && styles.tabBtnKrampusActive]}
-            >
-              <Text style={[styles.tabText, tab === 'krampus' && { color: '#FF8A94' }]}>
-                KRAMPUS
-              </Text>
-            </Pressable>
+            <View style={styles.tabRow}>
+              <Pressable
+                onPress={() => switchTab('base')}
+                style={[styles.tabBtn, tab === 'base' && styles.tabBtnBaseActive]}
+              >
+                <Text numberOfLines={1} style={[styles.tabText, tab === 'base' && styles.tabTextActive]}>
+                  BASE GAME
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => switchTab('revenant')}
+                style={[styles.tabBtn, tab === 'revenant' && styles.tabBtnRevActive]}
+              >
+                <Text numberOfLines={1} style={[styles.tabText, tab === 'revenant' && { color: '#7CE2A0' }]}>
+                  REVENANT
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => switchTab('ghost')}
+                style={[styles.tabBtn, tab === 'ghost' && styles.tabBtnGhostActive]}
+              >
+                <Text numberOfLines={1} style={[styles.tabText, tab === 'ghost' && { color: '#FFFFFF' }]}>
+                  GHOST
+                </Text>
+              </Pressable>
+            </View>
+            <View style={styles.tabRow}>
+              <Pressable
+                onPress={() => switchTab('necromancer')}
+                style={[styles.tabBtn, tab === 'necromancer' && styles.tabBtnNecroActive]}
+              >
+                <Text numberOfLines={1} style={[styles.tabText, tab === 'necromancer' && { color: '#F0B65E' }]}>
+                  NECROMANCER
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => switchTab('krampus')}
+                style={[styles.tabBtn, tab === 'krampus' && styles.tabBtnKrampusActive]}
+              >
+                <Text numberOfLines={1} style={[styles.tabText, tab === 'krampus' && { color: '#FF8A94' }]}>
+                  KRAMPUS
+                </Text>
+              </Pressable>
+            </View>
           </View>
 
           <ScrollView
@@ -465,14 +469,18 @@ const styles = StyleSheet.create({
   },
   closeText: { color: COLORS.parchment, fontSize: 15 },
   tabBar: {
-    flexDirection: 'row',
-    gap: 8,
+    gap: 6,
     marginTop: 10,
     marginBottom: 4,
+  },
+  tabRow: {
+    flexDirection: 'row',
+    gap: 7,
   },
   tabBtn: {
     flex: 1,
     paddingVertical: 8,
+    paddingHorizontal: 6,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(212, 175, 55, 0.25)',
