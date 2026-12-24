@@ -151,7 +151,8 @@ export function ScoreOverlay({
                     <Text style={styles.playerName}>{p.name}</Text>
                     <View style={styles.inlineRow}>
                       <Text style={styles.playerSub}>
-                        {p.alive ? 'Survived' : 'Slain'} •{' '}
+                        {p.alive ? 'Survived' : 'Slain'}
+                        {p.nonStatus ? ` • ${p.nonStatus === 'nice' ? 'Nice' : 'Naughty'}` : ''} •{' '}
                       </Text>
                       <WoundTokenIcon size={13} />
                       <Text style={styles.playerSub}> {p.wounds} • </Text>

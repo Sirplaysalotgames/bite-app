@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ALL_CARD_IDS, CARD_DEFS, GHOST_CARD_COUNTS, GHOST_CARD_IDS, REVENANT_CARD_IDS, ROLE_DEFS, ROLE_TABLE, ZOMBIE_CARD_COUNTS, ZOMBIE_CARD_IDS } from '../cards';
+import { ALL_CARD_IDS, CARD_DEFS, GHOST_CARD_COUNTS, GHOST_CARD_IDS, KRAMPUS_CARD_COUNTS, KRAMPUS_CARD_IDS, NON_NAUGHTY_IMAGE, NON_NICE_IMAGE, REVENANT_CARD_IDS, ROLE_DEFS, ROLE_TABLE, ZOMBIE_CARD_COUNTS, ZOMBIE_CARD_IDS } from '../cards';
 import { COLORS, FONTS } from '../theme';
 import { GameCard } from './GameCard';
 
@@ -19,7 +19,7 @@ interface RulesModalProps {
   onClose: () => void;
 }
 
-type CodexTab = 'base' | 'revenant' | 'ghost' | 'necromancer';
+type CodexTab = 'base' | 'revenant' | 'ghost' | 'necromancer' | 'krampus';
 
 export function RulesModal({ visible, onClose }: RulesModalProps) {
   const insets = useSafeAreaInsets();
@@ -46,7 +46,9 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
                     ? 'Optional Expansion • 47-Card Revenant Deck'
                     : tab === 'ghost'
                       ? 'Optional Expansion • 35-Card Ghost Deck'
-                      : 'Optional Expansion • 28-Card Zombie Deck'}
+                      : tab === 'necromancer'
+                        ? 'Optional Expansion • 28-Card Zombie Deck'
+                        : 'Optional Expansion • 40-Card Krampus Deck'}
               </Text>
             </View>
             <Pressable onPress={onClose} style={styles.closeBtn}>
@@ -85,6 +87,14 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
             >
               <Text style={[styles.tabText, tab === 'necromancer' && { color: '#F0B65E' }]}>
                 NECRO
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => switchTab('krampus')}
+              style={[styles.tabBtn, tab === 'krampus' && styles.tabBtnKrampusActive]}
+            >
+              <Text style={[styles.tabText, tab === 'krampus' && { color: '#FF8A94' }]}>
+                KRAMPUS
               </Text>
             </Pressable>
           </View>
@@ -327,6 +337,76 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
             })}
               </>
             )}
+            {tab === 'krampus' && (
+              <>
+            <Text style={styles.sectionLabel}>
+              KRAMPUS EXPANSION (OPTIONAL)
+            </Text>
+            <View style={[styles.roleRow, { backgroundColor: ROLE_DEFS.krampus.bg, borderColor: ROLE_DEFS.krampus.accent }]}>
+              {ROLE_DEFS.krampus.image && (
+                <View style={[styles.roleCardWrap, { borderColor: ROLE_DEFS.krampus.accent }]}>
+                  <Image source={ROLE_DEFS.krampus.image} style={styles.roleCardImg} resizeMode="contain" />
+                </View>
+              )}
+              <View style={styles.cardMeta}>
+                <Text style={[styles.roleName, { color: '#FF8A94' }]}>{ROLE_DEFS.krampus.name}</Text>
+                <Text style={styles.cardDetail}>{ROLE_DEFS.krampus.goal}</Text>
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={[styles.cardRow, { flex: 1, borderColor: '#2EE5E5' }]}>
+                <View style={[styles.roleCardWrap, { borderColor: '#2EE5E5', width: 42, height: 57 }]}>
+                  <Image source={NON_NICE_IMAGE} style={styles.roleCardImg} resizeMode="contain" />
+                </View>
+                <View style={styles.cardMeta}>
+                  <Text style={[styles.cardName, { color: '#7EF5F5' }]}>Nice</Text>
+                  <Text style={styles.cardDetail}>If Krampus wins, so do you!</Text>
+                </View>
+              </View>
+              <View style={[styles.cardRow, { flex: 1, borderColor: '#2EE5E5' }]}>
+                <View style={[styles.roleCardWrap, { borderColor: '#2EE5E5', width: 42, height: 57 }]}>
+                  <Image source={NON_NAUGHTY_IMAGE} style={styles.roleCardImg} resizeMode="contain" />
+                </View>
+                <View style={styles.cardMeta}>
+                  <Text style={[styles.cardName, { color: '#FF9EAA' }]}>Naughty</Text>
+                  <Text style={styles.cardDetail}>Krampus must kill you to win.</Text>
+                </View>
+              </View>
+            </View>
+            <View style={[styles.howBox, { borderColor: 'rgba(204, 41, 54, 0.45)', backgroundColor: 'rgba(10, 56, 30, 0.35)' }]}>
+              <Text style={styles.howBody}>
+                • Adds <Text style={styles.gold}>+1 max player</Text> (up to 13 with Rev + Necro + Krampus). Krampus is <Text style={styles.gold}>revealed at game start</Text> and plays from the 40-card Krampus Deck (draw 3, play 2, discard 3rd — no passing).{'\n'}
+                • <Text style={styles.gold}>Naughty or Nice (NoN):</Text> Secretly dealt to everyone except Krampus (3P: 0 Nice, 4–5P: 1, 6–7P: 2, 8–9P: 3, 10–11P: 4, 12+: 5 Nice). Revealed NoN cards <Text style={styles.gold}>cannot be moved</Text>.{'\n'}
+                • <Text style={styles.gold}>Objectives:</Text> While Krampus is alive, all other objectives are void (except Revenant). Krampus &amp; Nice win when all Naughty players die.{'\n'}
+                • <Text style={styles.gold}>Killing Krampus:</Text> <Text style={styles.gold}>Holy Water</Text> kills Krampus at <Text style={styles.gold}>5+ wounds</Text> (otherwise deals 1 wound).
+              </Text>
+            </View>
+            <Text style={[styles.sectionLabel, { marginTop: 6 }]}>KRAMPUS DECK (40 CARDS)</Text>
+            {KRAMPUS_CARD_IDS.map((id) => {
+              const def = CARD_DEFS[id];
+              return (
+                <View key={`krm_codex_${id}`} style={[styles.cardRow, { borderColor: 'rgba(204, 41, 54, 0.35)' }]}>
+                  <GameCard cardId={id} size="mini" isKrampusDeck={id === 'stake' || id === 'torch'} />
+                  <View style={styles.cardMeta}>
+                    <View style={styles.cardNameRow}>
+                      <Text style={styles.cardName}>
+                        {id === 'stake' ? 'Stake (Candy Cane)' : def.name} <Text style={styles.countTag}>×{KRAMPUS_CARD_COUNTS[id] || 1}</Text>
+                      </Text>
+                      <Text style={[styles.cardBadge, { borderColor: '#CC2936', color: '#FF8A94' }]}>
+                        {def.timing}
+                      </Text>
+                    </View>
+                    <Text style={styles.cardDetail}>
+                      {id === 'stake'
+                        ? 'Take 1 Wound OR kills a Vampire with at least 4 Wounds (blockable like a Stake).'
+                        : def.detail}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+              </>
+            )}
           </ScrollView>
 
           <Pressable onPress={onClose} style={styles.doneBtn}>
@@ -414,6 +494,10 @@ const styles = StyleSheet.create({
   tabBtnNecroActive: {
     borderColor: '#D98E2B',
     backgroundColor: 'rgba(72, 46, 12, 0.5)',
+  },
+  tabBtnKrampusActive: {
+    borderColor: '#CC2936',
+    backgroundColor: 'rgba(12, 54, 28, 0.72)',
   },
   tabText: {
     fontFamily: FONTS.display,

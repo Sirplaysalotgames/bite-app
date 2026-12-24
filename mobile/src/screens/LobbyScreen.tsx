@@ -24,6 +24,7 @@ interface LobbyScreenProps {
     revenantEnabled?: boolean;
     ghostEnabled?: boolean;
     necromancerEnabled?: boolean;
+    krampusEnabled?: boolean;
   }) => void;
   onStartGame: () => void;
   onLeave: () => void;
@@ -141,6 +142,11 @@ export function LobbyScreen({
                   <Text style={styles.distText}>💀 {dist.necromancers} Necromancer</Text>
                 </View>
               )}
+              {(dist.krampus || 0) > 0 && (
+                <View style={[styles.distPill, { borderColor: '#CC2936' }]}>
+                  <Text style={styles.distText}>🎅 {dist.krampus} Krampus</Text>
+                </View>
+              )}
             </View>
           ) : (
             <Text style={styles.distWait}>
@@ -235,6 +241,36 @@ export function LobbyScreen({
           >
             <Text style={[styles.expansionToggleText, gameState.necromancerEnabled && { color: '#120A04' }]}>
               {gameState.necromancerEnabled ? 'ON' : 'OFF'}
+            </Text>
+          </View>
+        </Pressable>
+
+        {/* Optional Krampus Expansion Toggle */}
+        <Pressable
+          disabled={!gameState.isHost}
+          onPress={() => onSetExpansion({ krampusEnabled: !gameState.krampusEnabled })}
+          style={[
+            styles.expansionCard,
+            { borderColor: 'rgba(204, 41, 54, 0.45)', backgroundColor: 'rgba(8, 30, 18, 0.78)' },
+            gameState.krampusEnabled && styles.krampusExpansionCardOn,
+          ]}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.expansionTitle, { color: '#FF8A94' }]}>
+              🎅 KRAMPUS EXPANSION {gameState.krampusEnabled ? '• ON' : '• OFF'}
+            </Text>
+            <Text style={styles.expansionSub}>
+              Reveals Krampus (+1 max player), deals secret Naughty/Nice cards, &amp; unlocks the 40-card Krampus Deck!
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.expansionToggle,
+              gameState.krampusEnabled && styles.krampusExpansionToggleOn,
+            ]}
+          >
+            <Text style={[styles.expansionToggleText, gameState.krampusEnabled && { color: '#FFFFFF' }]}>
+              {gameState.krampusEnabled ? 'ON' : 'OFF'}
             </Text>
           </View>
         </Pressable>
@@ -491,6 +527,14 @@ const styles = StyleSheet.create({
   necroExpansionToggleOn: {
     borderColor: '#FFD28A',
     backgroundColor: '#D98E2B',
+  },
+  krampusExpansionCardOn: {
+    backgroundColor: 'rgba(12, 54, 28, 0.7)',
+    borderColor: '#CC2936',
+  },
+  krampusExpansionToggleOn: {
+    borderColor: '#FF8A94',
+    backgroundColor: '#CC2936',
   },
   expansionTitle: {
     fontFamily: FONTS.display,

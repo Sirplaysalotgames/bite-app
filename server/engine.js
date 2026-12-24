@@ -9,11 +9,16 @@ import {
   createGhostDeck,
   createMainDeck,
   createRevenantDeck,
+  CANDY_CANE_STAKE_WOUNDS,
+  KRAMPUS_KILL_WOUNDS,
+  createKrampusDeck,
   createZombieDeck,
   getMortalLethalThreshold,
   getMaxPlayers,
+  getNiceCount,
   getRoleDistribution,
   getTeamNow,
+  isKrampus,
   isMortalNow,
   isRisenRevenant,
   isTurnedHunter,
@@ -89,6 +94,9 @@ export class GameManager {
       revenantFinalDead: false,
       isZombie: false,
       isGhost: false,
+      nonStatus: null, // 'naughty' | 'nice' | null (Krampus Expansion)
+      nonRevealed: false,
+      nonKnownToKrampus: false,
       knockedOut: false,
       knockedOutPending: false,
       poisonedThisRound: false,
@@ -144,6 +152,9 @@ export class GameManager {
       necromancerEnabled: false,
       zombieDeck: [],
       zombieDiscard: [],
+      krampusEnabled: false,
+      krampusDeck: [],
+      krampusDiscard: [],
       pendingDaylightPlayerId: null,
       daylightActive: false,
       daylightDecidedIds: [],
@@ -163,6 +174,8 @@ export class GameManager {
       roundGhostRevivedNotices: [],
       roundZombieNotices: [],
       roundDisintegrationNotices: [],
+      roundKrampusNotices: [],
+      roundNonRevealNotices: [],
       pendingDisintegrationSenders: [],
       revenantWon: false,
       pendingAttacks: null,
@@ -191,10 +204,10 @@ export class GameManager {
 
   drawOne(room) {
     if (room.deck.length === 0) {
-      // Defensive isolation: never allow rev_, ghost_, or zmb_ cards into the main deck!
+      // Defensive isolation: never allow rev_, ghost_, zmb_, or krm_ cards into the main deck!
       const cleanMain = room.discard.filter((c) => {
         const u = String(c?.uid || '');
-        return !u.startsWith('rev_') && !u.startsWith('ghost_') && !u.startsWith('zmb_');
+        return !u.startsWith('rev_') && !u.startsWith('ghost_') && !u.startsWith('zmb_') && !u.startsWith('krm_');
       });
       if (cleanMain.length > 0) {
         room.deck = shuffle(cleanMain);
@@ -205,6 +218,18 @@ export class GameManager {
       }
     }
     return room.deck.pop();
+  }
+
+  drawOneKrampus(room) {
+    if (room.krampusDeck.length === 0) {
+      if (room.krampusDiscard.length > 0) {
+        room.krampusDeck = shuffle(room.krampusDiscard);
+        room.krampusDiscard = [];
+      } else {
+        room.krampusDeck = createKrampusDeck();
+      }
+    }
+    return room.krampusDeck.pop();
   }
 
   drawOneZombie(room) {
@@ -381,6 +406,11 @@ export class GameManager {
   }
 
   drawForPlayer(room, player) {
+    // Krampus draws from the Krampus Deck!
+    if (isKrampus(player)) {
+      return this.drawOneKrampus(room);
+    }
+
     // Zombies draw from the black Zombie Deck!
     if (isZombie(player)) {
       return this.drawOneZombie(room);
@@ -435,6 +465,8 @@ export class GameManager {
       room.ghostDiscard.push({ uid: card.uid, cardId: card.cardId });
     } else if (String(card.uid || '').startsWith('zmb_')) {
       room.zombieDiscard.push({ uid: card.uid, cardId: card.cardId });
+    } else if (String(card.uid || '').startsWith('krm_')) {
+      room.krampusDiscard.push({ uid: card.uid, cardId: card.cardId });
     } else {
       this.discardCard(room, card);
     }
@@ -449,6 +481,8 @@ export class GameManager {
       room.ghostDiscard.push({ uid: card.uid, cardId: card.cardId });
     } else if (uid.startsWith('zmb_')) {
       room.zombieDiscard.push({ uid: card.uid, cardId: card.cardId });
+    } else if (uid.startsWith('krm_')) {
+      room.krampusDiscard.push({ uid: card.uid, cardId: card.cardId });
     } else {
       room.discard.push({ uid: card.uid, cardId: card.cardId });
     }
@@ -473,7 +507,7 @@ export class GameManager {
     }
 
     if (room.phase !== 'lobby') return { error: 'This game of Bite has already begun.' };
-    const maxPlayers = getMaxPlayers(room.revenantEnabled, room.necromancerEnabled);
+    const maxPlayers = getMaxPlayers(room.revenantEnabled, room.necromancerEnabled, room.krampusEnabled);
     if (room.players.length >= maxPlayers) {
       return { error: `Room is full (maximum ${maxPlayers} players).` };
     }
@@ -548,7 +582,7 @@ export class GameManager {
     if (!room) return { error: 'Room not found.' };
     if (room.hostId !== requesterId) return { error: 'Only the host may summon AI guests.' };
     if (room.phase !== 'lobby') return { error: 'Cannot add guests mid-game.' };
-    const maxPlayers = getMaxPlayers(room.revenantEnabled, room.necromancerEnabled);
+    const maxPlayers = getMaxPlayers(room.revenantEnabled, room.necromancerEnabled, room.krampusEnabled);
     if (room.players.length >= maxPlayers) {
       return { error: `Room is full (${maxPlayers} players max).` };
     }
@@ -593,23 +627,29 @@ export class GameManager {
     return { ok: true };
   }
 
-  setExpansion(code, requesterId, { revenantEnabled, ghostEnabled, necromancerEnabled }) {
+  setExpansion(
+    code,
+    requesterId,
+    { revenantEnabled, ghostEnabled, necromancerEnabled, krampusEnabled }
+  ) {
     const room = this.rooms.get(code);
     if (!room) return { error: 'Room not found.' };
     if (room.hostId !== requesterId) return { error: 'Only the host can change expansions.' };
     if (room.phase !== 'lobby') return { error: 'Change expansions before starting the game.' };
     const nextRev = typeof revenantEnabled === 'boolean' ? revenantEnabled : room.revenantEnabled;
     const nextNec = typeof necromancerEnabled === 'boolean' ? necromancerEnabled : room.necromancerEnabled;
+    const nextKrm = typeof krampusEnabled === 'boolean' ? krampusEnabled : room.krampusEnabled;
     if (nextRev && nextNec && room.players.length < 4) {
       return { error: 'Revenant and Necromancer require at least 4 players together.' };
     }
-    const nextMax = getMaxPlayers(nextRev, nextNec);
+    const nextMax = getMaxPlayers(nextRev, nextNec, nextKrm);
     if (room.players.length > nextMax) {
       return { error: `Cannot disable expansion with ${room.players.length} players in room (max ${nextMax}). Remove extra players first.` };
     }
     if (typeof revenantEnabled === 'boolean') room.revenantEnabled = revenantEnabled;
     if (typeof ghostEnabled === 'boolean') room.ghostEnabled = ghostEnabled;
     if (typeof necromancerEnabled === 'boolean') room.necromancerEnabled = necromancerEnabled;
+    if (typeof krampusEnabled === 'boolean') room.krampusEnabled = krampusEnabled;
     room.updatedAt = Date.now();
     this.emit(room);
     return { ok: true };
@@ -628,7 +668,7 @@ export class GameManager {
     if (room.players.length < MIN_PLAYERS) {
       return { error: `Bite requires at least ${MIN_PLAYERS} players.` };
     }
-    const maxPlayers = getMaxPlayers(room.revenantEnabled, room.necromancerEnabled);
+    const maxPlayers = getMaxPlayers(room.revenantEnabled, room.necromancerEnabled, room.krampusEnabled);
     if (room.players.length > maxPlayers) {
       return { error: `Bite supports at most ${maxPlayers} players with these expansions.` };
     }
@@ -640,7 +680,8 @@ export class GameManager {
     const roles = assignSecretRoles(
       room.players.length,
       room.revenantEnabled,
-      room.necromancerEnabled
+      room.necromancerEnabled,
+      room.krampusEnabled
     );
 
     room.deck = createMainDeck(room.revenantEnabled, room.necromancerEnabled);
@@ -651,6 +692,8 @@ export class GameManager {
     room.ghostDiscard = [];
     room.zombieDeck = room.necromancerEnabled ? createZombieDeck() : [];
     room.zombieDiscard = [];
+    room.krampusDeck = room.krampusEnabled ? createKrampusDeck() : [];
+    room.krampusDiscard = [];
     room.pendingDaylightPlayerId = null;
     room.revenantWon = false;
     room.round = 1;
@@ -659,11 +702,15 @@ export class GameManager {
 
     room.players.forEach((p, idx) => {
       p.role = roles[idx];
-      p.roleRevealed = false;
+      // Krampus is revealed and known to all players at the start of the game!
+      p.roleRevealed = p.role === 'krampus';
       p.revenantRisen = false;
       p.revenantFinalDead = false;
       p.isZombie = false;
       p.isGhost = false;
+      p.nonStatus = null;
+      p.nonRevealed = false;
+      p.nonKnownToKrampus = false;
       p.knockedOut = false;
       p.knockedOutPending = false;
       p.poisonedThisRound = false;
@@ -704,6 +751,21 @@ export class GameManager {
         .map((other) => other.id);
     }
 
+    // Krampus Expansion: secretly distribute Naughty or Nice cards to all players EXCEPT Krampus!
+    if (room.krampusEnabled) {
+      const nonKrampus = room.players.filter((pl) => pl.role !== 'krampus');
+      const niceCount = Math.min(getNiceCount(room.players.length), nonKrampus.length);
+      const nonPool = shuffle([
+        ...Array(niceCount).fill('nice'),
+        ...Array(Math.max(0, nonKrampus.length - niceCount)).fill('naughty'),
+      ]);
+      nonKrampus.forEach((pl, i) => {
+        pl.nonStatus = nonPool[i];
+        pl.nonRevealed = false;
+        pl.nonKnownToKrampus = false;
+      });
+    }
+
     this.prepareRound(room);
     return { ok: true };
   }
@@ -728,6 +790,8 @@ export class GameManager {
     room.roundGhostRevivedNotices = [];
     room.roundZombieNotices = [];
     room.roundDisintegrationNotices = [];
+    room.roundKrampusNotices = [];
+    room.roundNonRevealNotices = [];
     room.pendingDisintegrationSenders = [];
     room.pendingDaylightPlayerId = null;
     room.pendingPrompts = [];
@@ -1064,7 +1128,9 @@ export class GameManager {
   resolveDraftPick1AndPassLeft(room) {
     this.clearTurnTimeout(room);
     const livingActive = room.players.filter((p) => p.alive && !p.knockedOut);
-    const mainLiving = livingActive.filter((p) => !isRisenRevenant(p) && !isZombie(p));
+    const mainLiving = livingActive.filter(
+      (p) => !isRisenRevenant(p) && !isZombie(p) && !isKrampus(p)
+    );
     const remainingHands = [];
 
     for (const p of mainLiving) {
@@ -1076,15 +1142,15 @@ export class GameManager {
       remainingHands.push(p.hand);
     }
 
-    // Pass the other 2 main-deck cards to the next active living non-Revenant, non-Zombie player LEFT
+    // Pass the other 2 main-deck cards to the next active living main-deck player LEFT
     const n = mainLiving.length;
     for (let i = 0; i < n; i++) {
       const targetIdx = (i + 1) % n;
       mainLiving[targetIdx].hand = remainingHands[i];
     }
 
-    // Risen Revenant & Zombies keep 1 from their own deck hand without passing into main ring!
-    for (const solo of livingActive.filter((p) => isRisenRevenant(p) || isZombie(p))) {
+    // Risen Revenant, Zombies, & Krampus keep 1 from their own deck hand without passing into main ring!
+    for (const solo of livingActive.filter((p) => isRisenRevenant(p) || isZombie(p) || isKrampus(p))) {
       const idx = solo.hand.findIndex((c) => c.uid === solo.pendingDraftUid);
       const safeIdx = idx >= 0 ? idx : 0;
       const [kept] = solo.hand.splice(safeIdx, 1);
@@ -1505,6 +1571,59 @@ export class GameManager {
     return { ok: true };
   }
 
+  shuffleFaceDownNoN(room) {
+    // Only shuffle unrevealed (face-down) NoN cards among living non-Krampus players!
+    const eligible = room.players.filter(
+      (pl) => pl.alive && pl.role !== 'krampus' && pl.nonStatus && !pl.nonRevealed
+    );
+    if (eligible.length < 2) return false;
+    const pool = shuffle(eligible.map((pl) => pl.nonStatus));
+    eligible.forEach((pl, i) => {
+      pl.nonStatus = pool[i];
+      pl.nonKnownToKrampus = false; // Cards moved, so Krampus must re-discover!
+    });
+    room.roundEvents.push(
+      `🔀 All ${eligible.length} players with face-down Naughty or Nice cards randomly traded them!`
+    );
+    return true;
+  }
+
+  woundKrampus(room, amount, reason) {
+    const krampus = room.players.find((pl) => pl.alive && isKrampus(pl));
+    if (!krampus || amount <= 0) return false;
+    krampus.wounds += amount;
+    room.roundEvents.push(
+      `🎅 ${krampus.name} (Krampus) took +${amount} wound(s) from ${reason} (${krampus.wounds}/${KRAMPUS_KILL_WOUNDS} — killed by Holy Water at 5+)!`
+    );
+    return true;
+  }
+
+  useFruitCake(code, playerId) {
+    const room = this.rooms.get(code);
+    if (!room || room.phase === 'lobby' || room.phase === 'game_over') {
+      return { error: 'Cannot use Fruit Cake right now.' };
+    }
+    const p = room.players.find((pl) => pl.id === playerId && pl.alive && !pl.knockedOut);
+    if (!p) return { error: 'Player not found.' };
+    const blocked =
+      isRisenRevenant(p) ||
+      Boolean(p.poisonedThisRound) ||
+      p.keepUp.some((c) => c.cardId === 'curse' || c.cardId === 'spoiled_nog');
+    if (blocked) return { error: 'You cannot heal right now (Cursed, Poisoned, or Spoiled Nog).' };
+    if (p.wounds <= 0 && p.biteTokens <= 0) {
+      return { error: 'You have no wounds or bites to remove.' };
+    }
+    const card = removeKeepDownByType(p, 'fruit_cake');
+    if (!card) return { error: 'You do not hold Fruit Cake.' };
+    this.discardCard(room, card);
+    if (p.wounds > 0) p.wounds -= 1;
+    else if (p.biteTokens > 0) p.biteTokens -= 1;
+    room.roundEvents.push(`🍰 ${p.name} ate Fruit Cake to remove 1 wound/bite!`);
+    room.updatedAt = Date.now();
+    this.emit(room);
+    return { ok: true };
+  }
+
   beginResolutionPipeline(room) {
     const byId = new Map(room.players.map((p) => [p.id, p]));
     const living = room.players.filter((p) => p.alive);
@@ -1526,6 +1645,10 @@ export class GameManager {
         blockedBites: 0,
         blockedStakes: 0,
         infectCardsReceived: [],
+        spoiledNogCardsReceived: [],
+        nogCleanseCount: 0,
+        holyWaterHits: 0,
+        candyCaneStakes: 0,
         protectCount: 0,
         turnedCardReceived: null,
         curedThisRound: false,
@@ -1625,6 +1748,7 @@ export class GameManager {
         case 'cross':
         case 'daylight':
         case 'feed':
+        case 'fruit_cake':
         case 'mob':
         case 'padding':
         case 'vervain':
@@ -1842,6 +1966,235 @@ export class GameManager {
           bucket.regenerateInstants += 1;
           break;
 
+        // ---- KRAMPUS EXPANSION CARDS ----
+        case 'coco':
+          this.discardCardForPlayer(room, sender, cardObj);
+          for (const pl of living) {
+            const ob = room.pendingAttacks.get(pl.id);
+            if (ob) ob.nogCleanseCount += 1;
+          }
+          room.roundEvents.push(`☕ Coco! Every living player removes 1 Spoiled Nog, Wound, or Bite!`);
+          break;
+        case 'nog':
+          this.discardCardForPlayer(room, sender, cardObj);
+          bucket.nogCleanseCount += 1;
+          break;
+        case 'spoiled_nog':
+          bucket.wounds += 1;
+          bucket.spoiledNogCardsReceived.push(cardObj);
+          break;
+        case 'nut_cracker':
+          this.discardCardForPlayer(room, sender, cardObj);
+          bucket.wounds += 2;
+          break;
+        case 'silver_bells':
+          this.discardCardForPlayer(room, sender, cardObj);
+          bucket.wounds += 1;
+          break;
+        case 'possessed_gift': {
+          target.keepUp.push(cardObj);
+          const pgCount = target.keepUp.filter((c) => c.cardId === 'possessed_gift').length;
+          if (pgCount >= 2) {
+            let removed = 0;
+            const kept = [];
+            for (const c of target.keepUp) {
+              if (c.cardId === 'possessed_gift' && removed < 2) {
+                this.discardCardForPlayer(room, target, c);
+                removed += 1;
+              } else kept.push(c);
+            }
+            target.keepUp = kept;
+            bucket.wounds += 1;
+            if (target.role !== 'krampus' && target.nonStatus) {
+              target.nonKnownToKrampus = true;
+              room.roundNonRevealNotices.push({
+                playerId: target.id,
+                playerName: target.name,
+                crest: target.crest,
+                nonStatus: target.nonStatus,
+                toKrampusOnly: true,
+              });
+            }
+            room.roundEvents.push(
+              `💀 2 Possessed Gifts exploded on ${target.name}! (+1 wound & NoN card revealed to Krampus!)`
+            );
+          } else {
+            room.roundEvents.push(`💀 ${target.name} received a Possessed Gift (${pgCount}/2).`);
+          }
+          break;
+        }
+        case 'christmas_spirit':
+          this.discardCardForPlayer(room, sender, cardObj);
+          if (target.role !== 'krampus' && target.nonStatus && !target.nonRevealed) {
+            room.pendingWeaponPrompts.push({
+              id: crypto.randomUUID(),
+              type: 'choose_christmas_spirit',
+              playerId: target.id,
+              sourceCardUid: cardObj.uid,
+              title: 'Christmas Spirit!',
+              subtitle: 'Take 2 wounds OR permanently reveal your Naughty or Nice card.',
+            });
+          } else {
+            bucket.wounds += 2;
+            room.roundEvents.push(`👻 Christmas Spirit dealt 2 wounds to ${target.name}!`);
+          }
+          break;
+        case 'coal':
+        case 'hot_coal': {
+          this.discardCardForPlayer(room, sender, cardObj);
+          const dmg = pass.cardId === 'hot_coal' ? 2 : 1;
+          const label = pass.cardId === 'hot_coal' ? 'Hot Coal' : 'Coal';
+          if (target.role === 'krampus' || !target.nonStatus) {
+            bucket.wounds += dmg;
+          } else {
+            if (!target.nonRevealed) {
+              target.nonRevealed = true;
+              room.roundNonRevealNotices.push({
+                playerId: target.id,
+                playerName: target.name,
+                crest: target.crest,
+                nonStatus: target.nonStatus,
+                toKrampusOnly: false,
+              });
+            }
+            if (target.nonStatus === 'naughty') {
+              bucket.wounds += dmg;
+              room.roundEvents.push(
+                `🪨 ${label} hit Naughty ${target.name}! (+${dmg} wound${dmg > 1 ? 's' : ''}; permanently Naughty!)`
+              );
+            } else {
+              room.roundEvents.push(`🪨 ${label} hit Nice ${target.name}! Backfired on Krampus!`);
+              this.woundKrampus(room, dmg, `${label} on Nice player ${target.name}`);
+              this.shuffleFaceDownNoN(room);
+            }
+          }
+          break;
+        }
+        case 'gift': {
+          this.discardCardForPlayer(room, sender, cardObj);
+          if (target.role === 'krampus' || !target.nonStatus) {
+            bucket.healInstants += 1;
+          } else {
+            if (!target.nonRevealed) {
+              target.nonRevealed = true;
+              room.roundNonRevealNotices.push({
+                playerId: target.id,
+                playerName: target.name,
+                crest: target.crest,
+                nonStatus: target.nonStatus,
+                toKrampusOnly: false,
+              });
+            }
+            if (target.nonStatus === 'nice') {
+              room.pendingWeaponPrompts.push({
+                id: crypto.randomUUID(),
+                type: 'choose_gift_action',
+                playerId: target.id,
+                sourceCardUid: cardObj.uid,
+                title: 'Gift (Nice)!',
+                subtitle: 'Choose: remove 1 wound from yourself OR deal 1 wound to another living player.',
+              });
+              room.roundEvents.push(`🎁 Gift revealed Nice ${target.name}!`);
+            } else {
+              room.roundEvents.push(`🎁 Gift revealed Naughty ${target.name}! Backfired on Krampus!`);
+              this.woundKrampus(room, 1, `Gift on Naughty player ${target.name}`);
+              this.shuffleFaceDownNoN(room);
+            }
+          }
+          break;
+        }
+        case 'mistletoe': {
+          this.discardCardForPlayer(room, sender, cardObj);
+          const idxM = living.findIndex((pl) => pl.id === target.id);
+          const neighbors = [];
+          if (idxM >= 0 && living.length > 1) {
+            const left = living[(idxM + 1) % living.length];
+            const right = living[(idxM - 1 + living.length) % living.length];
+            if (left && left.id !== target.id) neighbors.push(left);
+            if (right && right.id !== target.id && right.id !== left?.id) neighbors.push(right);
+          }
+          if (neighbors.length > 0) {
+            room.pendingWeaponPrompts.push({
+              id: crypto.randomUUID(),
+              type: 'choose_mistletoe_target',
+              playerId: target.id,
+              sourceCardUid: cardObj.uid,
+              title: 'Mistletoe!',
+              subtitle: 'Choose an adjacent living player — you each take 1 wound.',
+              options: neighbors.map((n) => ({ uid: n.id, cardId: 'mistletoe', name: n.name })),
+            });
+          } else {
+            bucket.wounds += 1;
+          }
+          break;
+        }
+        case 'pud':
+          this.discardCardForPlayer(room, sender, cardObj);
+          room.pendingWeaponPrompts.push({
+            id: crypto.randomUUID(),
+            type: 'choose_pud_action',
+            playerId: target.id,
+            sourceCardUid: cardObj.uid,
+            title: 'Pud!',
+            subtitle: 'Give 1 of your wounds to another living player OR reveal your Role card.',
+          });
+          break;
+        case 'cracker': {
+          this.discardCardForPlayer(room, sender, cardObj);
+          bucket.wounds += 1;
+          const drawn = this.drawOne(room);
+          if (drawn && living.length > 0) {
+            room.pendingWeaponPrompts.push({
+              id: crypto.randomUUID(),
+              type: 'choose_cracker_target',
+              playerId: target.id,
+              sourceCardUid: cardObj.uid,
+              drawnCard: drawn,
+              title: `Cracker — Play ${describeCardShort(drawn.cardId)}!`,
+              subtitle: 'Even if the wound is prevented, choose a living player to play this drawn card on immediately.',
+              options: living.map((pl) => ({ uid: pl.id, cardId: drawn.cardId, name: pl.name })),
+            });
+          }
+          break;
+        }
+        case 'ruten': {
+          this.discardCardForPlayer(room, sender, cardObj);
+          bucket.wounds += 1;
+          const tradable = living.filter(
+            (pl) => pl.id !== target.id && pl.role !== 'krampus' && pl.nonStatus && !pl.nonRevealed
+          );
+          if (target.role !== 'krampus' && target.nonStatus && !target.nonRevealed && tradable.length > 0) {
+            room.pendingWeaponPrompts.push({
+              id: crypto.randomUUID(),
+              type: 'choose_ruten_target',
+              playerId: target.id,
+              sourceCardUid: cardObj.uid,
+              title: 'Ruten — Trade NoN!',
+              subtitle: 'Trade your face-down Naughty or Nice card with another player (even if the wound is prevented).',
+              options: tradable.map((pl) => ({ uid: pl.id, cardId: 'ruten', name: pl.name })),
+            });
+          }
+          break;
+        }
+        case 'snowball': {
+          this.discardCardForPlayer(room, sender, cardObj);
+          const snowTargets = living.filter(
+            (pl) => pl.role !== 'krampus' && pl.nonStatus && !pl.nonRevealed
+          );
+          if (snowTargets.length > 0) {
+            room.pendingPrompts.push({
+              id: crypto.randomUUID(),
+              type: 'choose_snowball_target',
+              playerId: target.id,
+              sourceCardUid: cardObj.uid,
+              title: 'Snowball!',
+              subtitle: 'Choose 1 living player to reveal their Naughty or Nice card to Krampus.',
+              options: snowTargets.map((pl) => ({ uid: pl.id, cardId: 'snowball', name: pl.name })),
+            });
+          }
+          break;
+        }
+
         // ---- 1ST ORDER: IMMEDIATE & STATUS ----
         case 'turned':
           if (room.daylightActive) {
@@ -1879,6 +2232,11 @@ export class GameManager {
           break;
         case 'holy_water': {
           this.discardCard(room, cardObj);
+          if (isKrampus(target)) {
+            bucket.holyWaterHits += 1;
+            room.roundEvents.push(`💧 Holy Water struck Krampus (${target.name})!`);
+            break;
+          }
           const removedSigils = [];
           target.keepUp = target.keepUp.filter((c) => {
             if (c.cardId === 'sigil') {
@@ -2039,8 +2397,12 @@ export class GameManager {
           bucket.wounds += 1;
           break;
         case 'stake':
-          this.discardCard(room, cardObj);
-          bucket.stakes += 1;
+          this.discardCardForPlayer(room, sender, cardObj);
+          if (String(cardObj.uid || '').startsWith('krm_')) {
+            bucket.candyCaneStakes += 1;
+          } else {
+            bucket.stakes += 1;
+          }
           break;
         case 'bite':
           this.discardCard(room, cardObj);
@@ -2212,6 +2574,153 @@ export class GameManager {
             `🛡️ ${player.name} used Protect to take 1 incoming Wound for ${other.name}!`
           );
         }
+      }
+      this.advanceResolutionPrompts(room);
+      return { ok: true };
+    }
+
+    if (prompt.type === 'choose_christmas_spirit') {
+      const b = room.pendingAttacks.get(player.id);
+      if (choice?.choiceMode === 'reveal_non' && player.nonStatus && !player.nonRevealed) {
+        player.nonRevealed = true;
+        room.roundNonRevealNotices.push({
+          playerId: player.id,
+          playerName: player.name,
+          crest: player.crest,
+          nonStatus: player.nonStatus,
+          toKrampusOnly: false,
+        });
+        room.roundEvents.push(
+          `👻 Christmas Spirit! ${player.name} permanently revealed their NoN card: ${player.nonStatus.toUpperCase()}!`
+        );
+      } else if (b) {
+        b.wounds += 2;
+        room.roundEvents.push(`👻 Christmas Spirit dealt 2 wounds to ${player.name}!`);
+      }
+      this.advanceResolutionPrompts(room);
+      return { ok: true };
+    }
+
+    if (prompt.type === 'choose_gift_action') {
+      const b = room.pendingAttacks.get(player.id);
+      if (choice?.choiceMode === 'wound' && choice?.targetId) {
+        const other = room.players.find(
+          (x) => x.id === choice.targetId && x.alive && x.id !== player.id
+        );
+        if (other) {
+          const ob = room.pendingAttacks.get(other.id);
+          if (ob) ob.wounds += 1;
+          room.roundEvents.push(`🎁 ${player.name} used Gift to deal 1 wound to ${other.name}!`);
+        }
+      } else if (b) {
+        b.healInstants += 1;
+        room.roundEvents.push(`🎁 ${player.name} used Gift to remove/prevent 1 wound!`);
+      }
+      this.advanceResolutionPrompts(room);
+      return { ok: true };
+    }
+
+    if (prompt.type === 'choose_pud_action') {
+      if (choice?.choiceMode === 'give_wound' && choice?.targetId && player.wounds > 0) {
+        const other = room.players.find(
+          (x) => x.id === choice.targetId && x.alive && x.id !== player.id
+        );
+        if (other) {
+          applyFeedTransfer(player, other);
+          room.roundEvents.push(`🍮 Pud! ${player.name} gave 1 wound to ${other.name} (non-lethal).`);
+        }
+      } else {
+        player.roleRevealed = true;
+        room.roundEvents.push(`🍮 Pud! ${player.name} revealed their role: ${player.role.toUpperCase()}!`);
+      }
+      this.advanceResolutionPrompts(room);
+      return { ok: true };
+    }
+
+    if (prompt.type === 'choose_mistletoe_target') {
+      const other = room.players.find(
+        (x) => x.id === choice?.targetId && x.alive && x.id !== player.id
+      );
+      const mb = room.pendingAttacks.get(player.id);
+      if (mb) mb.wounds += 1;
+      if (other) {
+        const ob = room.pendingAttacks.get(other.id);
+        if (ob) ob.wounds += 1;
+        room.roundEvents.push(`🌿 Mistletoe! ${player.name} and ${other.name} each take 1 wound!`);
+      }
+      this.advanceResolutionPrompts(room);
+      return { ok: true };
+    }
+
+    if (prompt.type === 'choose_ruten_target') {
+      const other = room.players.find(
+        (x) =>
+          x.id === choice?.targetId &&
+          x.alive &&
+          x.id !== player.id &&
+          x.role !== 'krampus' &&
+          x.nonStatus &&
+          !x.nonRevealed
+      );
+      if (other && player.role !== 'krampus' && player.nonStatus && !player.nonRevealed) {
+        const tmp = player.nonStatus;
+        player.nonStatus = other.nonStatus;
+        other.nonStatus = tmp;
+        player.nonKnownToKrampus = false;
+        other.nonKnownToKrampus = false;
+        room.roundEvents.push(`🪵 Ruten! ${player.name} traded Naughty/Nice cards with ${other.name}!`);
+      }
+      this.advanceResolutionPrompts(room);
+      return { ok: true };
+    }
+
+    if (prompt.type === 'choose_snowball_target') {
+      const target = room.players.find(
+        (x) => x.id === choice?.targetId && x.alive && x.role !== 'krampus' && x.nonStatus
+      );
+      if (target) {
+        target.nonKnownToKrampus = true;
+        room.roundNonRevealNotices.push({
+          playerId: target.id,
+          playerName: target.name,
+          crest: target.crest,
+          nonStatus: target.nonStatus,
+          toKrampusOnly: true,
+        });
+        room.roundEvents.push(`❄️ Snowball revealed ${target.name}'s Naughty/Nice card to Krampus!`);
+      }
+      this.advanceResolutionPrompts(room);
+      return { ok: true };
+    }
+
+    if (prompt.type === 'choose_cracker_target') {
+      const target = room.players.find((x) => x.id === choice?.targetId && x.alive);
+      const drawn = prompt.drawnCard;
+      if (target && drawn) {
+        const ob = room.pendingAttacks.get(target.id);
+        if (ob) {
+          if (drawn.cardId === 'wound') ob.wounds += 1;
+          else if (drawn.cardId === 'bite' && !room.daylightActive && !room.vervainBlockedBites) ob.bites += 1;
+          else if (drawn.cardId === 'stake') ob.stakes += 1;
+          else if (drawn.cardId === 'heal') ob.healInstants += 1;
+          else if (drawn.cardId === 'dodge') ob.dodgeInstants += 1;
+          else if (drawn.cardId === 'garlic') ob.garlicInstants += 1;
+          else if (drawn.cardId === 'holy_water') {
+            if (isKrampus(target)) ob.holyWaterHits += 1;
+            else if (target.role === 'vampire' && !target.roleRevealed) target.roleRevealed = true;
+            else if (target.turnedCount > 0 && !target.turnedRevealed) target.turnedRevealed = true;
+          } else if (drawn.cardId === 'curse' || drawn.cardId === 'mind_control' || drawn.cardId === 'suspicion' || drawn.cardId === 'sigil') {
+            target.keepUp.push(drawn);
+          } else if (ALL_CARD_DEFS[drawn.cardId]?.storeMode === 'keep_down') {
+            target.keepDown.push(drawn);
+          }
+        }
+        if (ALL_CARD_DEFS[drawn.cardId]?.storeMode === 'instant') {
+          this.discardCard(room, drawn);
+        }
+        room.roundEvents.push(
+          `🧨 Cracker! ${player.name} drew and immediately played ${describeCardShort(drawn.cardId)} on ${target.name}!`
+        );
       }
       this.advanceResolutionPrompts(room);
       return { ok: true };
@@ -2598,7 +3107,7 @@ export class GameManager {
         const isCursed =
           isRisenRevenant(p) ||
           Boolean(p.poisonedThisRound) ||
-          p.keepUp.some((c) => c.cardId === 'curse');
+          p.keepUp.some((c) => c.cardId === 'curse' || c.cardId === 'spoiled_nog');
         const totalHeals = isCursed
           ? 0
           : b.healInstants + b.peaceCount + (b.regenerateInstants || 0) * 2;
@@ -2685,7 +3194,9 @@ export class GameManager {
       return;
     }
 
-    const isCursed = p.keepUp.some((c) => c.cardId === 'curse') || Boolean(p.poisonedThisRound);
+    const hasSpoiledNog = p.keepUp.some((c) => c.cardId === 'spoiled_nog');
+    const hardCursed = p.keepUp.some((c) => c.cardId === 'curse') || Boolean(p.poisonedThisRound);
+    const isCursed = hardCursed || hasSpoiledNog;
 
     let netWounds = b.wounds;
     let netStakes = b.stakes;
@@ -2753,6 +3264,21 @@ export class GameManager {
       }
     }
 
+    // Krampus Expansion: Coco & Nog can remove Spoiled Nog (bypassing its heal block!) OR heal 1 wound/bite
+    if (!hardCursed && (b.nogCleanseCount || 0) > 0) {
+      for (let n = 0; n < b.nogCleanseCount; n++) {
+        const snIdx = p.keepUp.findIndex((c) => c.cardId === 'spoiled_nog');
+        if (snIdx >= 0) {
+          const [removed] = p.keepUp.splice(snIdx, 1);
+          this.discardCardForPlayer(room, null, removed);
+          healsUsed += 1;
+          room.roundEvents.push(`☕ ${p.name} cleansed Spoiled Nog!`);
+        } else if (!p.keepUp.some((c) => c.cardId === 'spoiled_nog')) {
+          if (healOneWound() || healOneBite()) healsUsed += 1;
+        }
+      }
+    }
+
     // Apply Bites BEFORE Turned check
     p.biteTokens += netBites;
 
@@ -2769,6 +3295,7 @@ export class GameManager {
         p.role !== 'vampire' &&
         p.role !== 'necromancer' &&
         p.role !== 'revenant' &&
+        p.role !== 'krampus' &&
         !p.isZombie &&
         p.turnedCount === 0 &&
         !p.keepDown.some((c) => c.cardId === 'turned');
@@ -2922,6 +3449,15 @@ export class GameManager {
         if (applyWoundDamage(p, netWounds)) died = true;
       }
 
+      // Krampus Expansion: unprevented Spoiled Nog cards move to face-up Keep Up!
+      if (b.spoiledNogCardsReceived && b.spoiledNogCardsReceived.length > 0) {
+        const unprevSn = Math.min(b.spoiledNogCardsReceived.length, Math.max(0, netWounds));
+        b.spoiledNogCardsReceived.forEach((cardObj, i) => {
+          if (i < unprevSn) p.keepUp.push(cardObj);
+          else this.discardCardForPlayer(room, null, cardObj);
+        });
+      }
+
       // Necromancer Expansion: unprevented Infect cards move to face-up Keep Up!
       if (b.infectCardsReceived && b.infectCardsReceived.length > 0) {
         const unpreventedCount = Math.min(b.infectCardsReceived.length, netWounds);
@@ -2968,6 +3504,45 @@ export class GameManager {
         if (res.stakedVampire) stakedVamp = true;
       }
 
+      // Krampus Candy Cane Stake: 1 Wound OR kills Vampire at 4+ wounds!
+      for (let cs = 0; cs < (b.candyCaneStakes || 0); cs++) {
+        if (
+          isVampireNow(p) &&
+          !(p.role === 'vampire' && p.curedOriginal) &&
+          p.wounds >= CANDY_CANE_STAKE_WOUNDS
+        ) {
+          p.wounds += 1;
+          died = true;
+          stakedVamp = true;
+        } else if (applyWoundDamage(p, 1)) {
+          died = true;
+        }
+      }
+
+      // Krampus Death Check: Holy Water kills Krampus at 5+ wounds; else deals 1 wound!
+      if (isKrampus(p) && (b.holyWaterHits || 0) > 0) {
+        for (let hw = 0; hw < b.holyWaterHits; hw++) {
+          if (p.wounds >= KRAMPUS_KILL_WOUNDS) {
+            died = true;
+            room.roundKrampusNotices.push({
+              playerId: p.id,
+              playerName: p.name,
+              crest: p.crest,
+              slain: true,
+            });
+            room.roundEvents.push(
+              `💧🎅 Holy Water struck ${p.name} (5+ wounds) — KRAMPUS IS SLAIN! Normal objectives resume!`
+            );
+            break;
+          } else {
+            p.wounds += 1;
+            room.roundEvents.push(
+              `💧 Holy Water burned Krampus ${p.name} (${p.wounds}/${KRAMPUS_KILL_WOUNDS} wounds)!`
+            );
+          }
+        }
+      }
+
       // Disintegration sacrifice kills the sender Zombie!
       if (
         p.isZombie &&
@@ -2984,6 +3559,7 @@ export class GameManager {
         necroAliveBefore &&
         p.role !== 'necromancer' &&
         p.role !== 'revenant' &&
+        p.role !== 'krampus' &&
         !p.isZombie;
 
       if (infectedOut || (died && hasSigil && canRiseAsZombie)) {
@@ -3129,6 +3705,8 @@ export class GameManager {
           crest: p.crest,
           role: p.role,
           isZombie: Boolean(p.isZombie),
+          nonStatus: p.nonStatus || null,
+          nonRevealed: Boolean(p.nonRevealed),
           turnedCount: p.turnedCount,
           isTurnedHunter: isTurnedHunter(p),
           curedOriginal: p.curedOriginal,
@@ -3322,7 +3900,9 @@ export class GameManager {
   getPlayerView(room, viewerId) {
     const viewer = room.players.find((p) => p.id === viewerId);
     const living = room.players.filter((p) => p.alive && !p.knockedOut);
-    const mainLiving = living.filter((p) => !isRisenRevenant(p) && !isZombie(p));
+    const mainLiving = living.filter(
+      (p) => !isRisenRevenant(p) && !isZombie(p) && !isKrampus(p)
+    );
     const myMainIdx = mainLiving.findIndex((p) => p.id === viewerId);
     const passLeftTarget =
       myMainIdx >= 0 && mainLiving.length > 1
@@ -3343,6 +3923,9 @@ export class GameManager {
       const isSelf = p.id === viewerId;
       const isAlly = knownAllyIds.includes(p.id);
       const isKnownNecromancer = Boolean(knownNecromancerId && p.id === knownNecromancerId);
+      const viewerIsKrampus = Boolean(viewer && isKrampus(viewer));
+      const canSeeNon =
+        isSelf || isGameOver || p.nonRevealed || (viewerIsKrampus && p.nonKnownToKrampus);
       const canSeeRole =
         isSelf || isGameOver || !p.alive || p.roleRevealed || isAlly || isKnownNecromancer;
       // CRITICAL: Never leak that a living, unrevealed Turned Hunter is a Hunter to other Vampires!
@@ -3366,6 +3949,9 @@ export class GameManager {
         isZombie: Boolean(p.isZombie),
         isGhost: Boolean(p.isGhost),
         knockedOut: Boolean(p.knockedOut),
+        nonStatus: canSeeNon ? p.nonStatus : null,
+        nonRevealed: Boolean(p.nonRevealed),
+        nonKnownToKrampus: viewerIsKrampus ? Boolean(p.nonKnownToKrampus) : false,
         wounds: p.wounds,
         biteTokens: p.biteTokens,
         keepDownCount: p.keepDown.length,
@@ -3403,6 +3989,8 @@ export class GameManager {
       ghostDeckRemaining: room.ghostDeck ? room.ghostDeck.length : 0,
       necromancerEnabled: Boolean(room.necromancerEnabled),
       zombieDeckRemaining: room.zombieDeck ? room.zombieDeck.length : 0,
+      krampusEnabled: Boolean(room.krampusEnabled),
+      krampusDeckRemaining: room.krampusDeck ? room.krampusDeck.length : 0,
       daylightActive: room.daylightActive,
       roundPeaceCount: room.roundPeaceCount || 0,
       roundHolyWaterReveals: room.roundHolyWaterReveals || [],
@@ -3414,14 +4002,21 @@ export class GameManager {
       roundGhostRevivedNotices: room.roundGhostRevivedNotices || [],
       roundZombieNotices: room.roundZombieNotices || [],
       roundDisintegrationNotices: room.roundDisintegrationNotices || [],
+      roundKrampusNotices: room.roundKrampusNotices || [],
+      roundNonRevealNotices: room.roundNonRevealNotices || [],
       passLeftTargetName: passLeftTarget?.name || null,
       passFromName: passFromRight?.name || null,
       minPlayers: MIN_PLAYERS,
-      maxPlayers: getMaxPlayers(Boolean(room.revenantEnabled), Boolean(room.necromancerEnabled)),
+      maxPlayers: getMaxPlayers(
+        Boolean(room.revenantEnabled),
+        Boolean(room.necromancerEnabled),
+        Boolean(room.krampusEnabled)
+      ),
       roleDistribution: getRoleDistribution(
         room.players.length,
         Boolean(room.revenantEnabled),
-        Boolean(room.necromancerEnabled)
+        Boolean(room.necromancerEnabled),
+        Boolean(room.krampusEnabled)
       ),
       turnTimerSeconds: room.turnTimerSeconds,
       turnDeadline: room.turnDeadline,
@@ -3431,6 +4026,9 @@ export class GameManager {
       myRole: viewer?.role || null,
       myIsRisenRevenant: viewer ? isRisenRevenant(viewer) : false,
       myIsZombie: viewer ? isZombie(viewer) : false,
+      myIsKrampus: viewer ? isKrampus(viewer) : false,
+      myNonStatus: viewer ? viewer.nonStatus : null,
+      myNonRevealed: viewer ? Boolean(viewer.nonRevealed) : false,
       myKnownNecromancerId: knownNecromancerId,
       myIsGhost: viewer ? Boolean(viewer.isGhost) : false,
       myKnockedOut: viewer ? Boolean(viewer.knockedOut) : false,

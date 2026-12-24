@@ -207,6 +207,23 @@ export function checkWinCondition(players, { revenantWon = false } = {}) {
     };
   }
 
+  // Krampus Expansion rule: While Krampus is alive, ALL other objectives are VOID (except Revenant)!
+  // Krampus and all Nice players win when all Naughty players are dead.
+  const krampusAlive = living.some((p) => p.role === 'krampus');
+  if (krampusAlive) {
+    const livingNaughty = nonRevLiving.filter(
+      (p) => p.role !== 'krampus' && p.nonStatus === 'naughty'
+    );
+    if (livingNaughty.length === 0 && nonRevLiving.some((p) => p.nonStatus === 'naughty' || p.nonStatus === 'nice')) {
+      return {
+        winner: 'krampus',
+        title: 'Krampus & Nice Win!',
+        subtitle: 'Every Naughty player has fallen — holiday judgment is complete!',
+      };
+    }
+    return null;
+  }
+
   // Necromancer & Zombies win: only Necromancer team remains alive (no Town, Vamps, or Turned Hunters)
   if (
     livingNecroTeam.length > 0 &&

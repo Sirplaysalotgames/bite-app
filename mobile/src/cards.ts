@@ -5,6 +5,10 @@ export const CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/ca
 export const REVENANT_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/revenant_card_back.jpg');
 export const GHOST_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/ghost_card_back.jpg');
 export const ZOMBIE_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/zombie_card_back.png');
+export const KRAMPUS_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/krampus_card_back.png');
+export const NON_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/non_card_back.jpg');
+export const NON_NICE_IMAGE: ImageSourcePropType = require('../assets/cards/non_nice.png');
+export const NON_NAUGHTY_IMAGE: ImageSourcePropType = require('../assets/cards/non_naughty.png');
 export const ROLE_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/role_card_back.jpg');
 export const PARLOR_BG_IMAGE: ImageSourcePropType = require('../assets/images/parlor_bg.jpg');
 export const BITE_LOGO_IMAGE: ImageSourcePropType = require('../assets/images/bite_logo.png');
@@ -93,6 +97,31 @@ const CARD_IMG_ZMB_SIGIL: ImageSourcePropType = require('../assets/cards/zmb_sig
 const CARD_IMG_ZMB_TERROR: ImageSourcePropType = require('../assets/cards/zmb_terror.jpg');
 const CARD_IMG_ZMB_WOUND: ImageSourcePropType = require('../assets/cards/zmb_wound.jpg');
 
+// Krampus Expansion artwork (40-card green+red snowflake deck)
+const CARD_IMG_KRM_STAKE: ImageSourcePropType = require('../assets/cards/krm_stake.jpg');
+const CARD_IMG_KRM_TORCH: ImageSourcePropType = require('../assets/cards/krm_torch.jpg');
+const CARD_IMG_CHRISTMAS_SPIRIT: ImageSourcePropType = require('../assets/cards/christmas_spirit.jpg');
+const CARD_IMG_COAL: ImageSourcePropType = require('../assets/cards/coal.png');
+const CARD_IMG_HOT_COAL: ImageSourcePropType = require('../assets/cards/hot_coal.png');
+const CARD_IMG_COCO: ImageSourcePropType = require('../assets/cards/coco.png');
+const CARD_IMG_CRACKER: ImageSourcePropType = require('../assets/cards/cracker.png');
+const CARD_IMG_FRUIT_CAKE: ImageSourcePropType = require('../assets/cards/fruit_cake.jpg');
+const CARD_IMG_GIFT: ImageSourcePropType = require('../assets/cards/gift.png');
+const CARD_IMG_MISTLETOE: ImageSourcePropType = require('../assets/cards/mistletoe.jpg');
+const CARD_IMG_NOG: ImageSourcePropType = require('../assets/cards/nog.jpg');
+const CARD_IMG_NUT_CRACKER: ImageSourcePropType = require('../assets/cards/nut_cracker.jpg');
+const CARD_IMG_POSSESSED_GIFT: ImageSourcePropType = require('../assets/cards/possessed_gift.jpg');
+const CARD_IMG_PUD: ImageSourcePropType = require('../assets/cards/pud.jpg');
+const CARD_IMG_RUTEN: ImageSourcePropType = require('../assets/cards/ruten.png');
+const CARD_IMG_SILVER_BELLS: ImageSourcePropType = require('../assets/cards/silver_bells.jpg');
+const CARD_IMG_SNOWBALL: ImageSourcePropType = require('../assets/cards/snowball.jpg');
+const CARD_IMG_SPOILED_NOG: ImageSourcePropType = require('../assets/cards/spoiled_nog.png');
+
+export const KRAMPUS_VARIANT_IMAGES: Partial<Record<BiteCardId, ImageSourcePropType>> = {
+  stake: CARD_IMG_KRM_STAKE,
+  torch: CARD_IMG_KRM_TORCH,
+};
+
 export const ZOMBIE_VARIANT_IMAGES: Partial<Record<BiteCardId, ImageSourcePropType>> = {
   dodge: CARD_IMG_ZMB_DODGE,
   sigil: CARD_IMG_ZMB_SIGIL,
@@ -123,8 +152,20 @@ export const GHOST_VARIANT_IMAGES: Partial<Record<BiteCardId, ImageSourcePropTyp
 
 export function getCardImage(
   cardId: BiteCardId,
-  options?: { isRevenantDeck?: boolean; isGhostDeck?: boolean; isZombieDeck?: boolean; cardUid?: string }
+  options?: {
+    isRevenantDeck?: boolean;
+    isGhostDeck?: boolean;
+    isZombieDeck?: boolean;
+    isKrampusDeck?: boolean;
+    cardUid?: string;
+  }
 ): ImageSourcePropType | undefined {
+  const useKrampus =
+    Boolean(options?.isKrampusDeck) ||
+    Boolean(options?.cardUid && options.cardUid.startsWith('krm_'));
+  if (useKrampus && KRAMPUS_VARIANT_IMAGES[cardId]) {
+    return KRAMPUS_VARIANT_IMAGES[cardId];
+  }
   const useZombie =
     Boolean(options?.isZombieDeck) ||
     Boolean(options?.cardUid && options.cardUid.startsWith('zmb_'));
@@ -151,6 +192,7 @@ const ROLE_IMG_HUNTER: ImageSourcePropType = require('../assets/cards/role_hunte
 const ROLE_IMG_VAMPIRE: ImageSourcePropType = require('../assets/cards/role_vampire.jpg');
 const ROLE_IMG_REVENANT: ImageSourcePropType = require('../assets/cards/role_revenant.jpg');
 const ROLE_IMG_NECROMANCER: ImageSourcePropType = require('../assets/cards/role_necromancer.jpg');
+const ROLE_IMG_KRAMPUS: ImageSourcePropType = require('../assets/cards/role_krampus.png');
 
 export interface CardDef {
   id: BiteCardId;
@@ -954,6 +996,247 @@ export const CARD_DEFS: Record<BiteCardId, CardDef> = {
     allowSelf: true,
     fullCardImage: CARD_IMG_REGENERATE,
   },
+  // Krampus Expansion cards
+  christmas_spirit: {
+    id: 'christmas_spirit',
+    name: 'Christmas Spirit',
+    count: 1,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#8CD1E8',
+    badge: '2W OR REVEAL',
+    glyph: '👻',
+    summary: 'Take 2 wounds OR reveal your NoN card permanently.',
+    detail: 'Take 2 wounds OR permanently reveal your Naughty or Nice (NoN) card (cannot be moved once revealed).',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_CHRISTMAS_SPIRIT,
+  },
+  coal: {
+    id: 'coal',
+    name: 'Coal',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#A8B0BA',
+    badge: 'NON • 1 WND',
+    glyph: '🪨',
+    summary: 'Reveal NoN: Naughty +1 wound; Nice wounds Krampus & shuffles NoN.',
+    detail: 'Reveal your NoN card permanently. If Naughty, take 1 wound. If Nice, Krampus takes 1 wound and all face-down NoN cards randomly trade.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_COAL,
+  },
+  hot_coal: {
+    id: 'hot_coal',
+    name: 'Hot Coal',
+    count: 1,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#FF6B42',
+    badge: 'NON • 2 WND',
+    glyph: '🔥',
+    summary: 'Reveal NoN: Naughty +2 wounds; Nice wounds Krampus ×2 & shuffles NoN.',
+    detail: 'Reveal your NoN card permanently. If Naughty, take 2 wounds. If Nice, Krampus takes 2 wounds and all face-down NoN cards randomly trade.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_HOT_COAL,
+  },
+  coco: {
+    id: 'coco',
+    name: 'Coco',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Healing',
+    accent: '#D1A06B',
+    badge: 'ALL HEAL 1',
+    glyph: '☕',
+    summary: 'All players remove 1 Spoiled Nog, Wound, or Bite.',
+    detail: 'Every living player removes 1 Spoiled Nog (bypasses its heal block), Wound, or Bite.',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_COCO,
+  },
+  cracker: {
+    id: 'cracker',
+    name: 'Cracker',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#E04D4D',
+    badge: '1W + DRAW/PLAY',
+    glyph: '🧨',
+    summary: '1 wound + target draws & plays 1 main-deck card immediately.',
+    detail: 'Target takes 1 preventable wound AND immediately draws 1 main-deck card and plays it on a living player.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_CRACKER,
+  },
+  fruit_cake: {
+    id: 'fruit_cake',
+    name: 'Fruit Cake',
+    count: 2,
+    timing: 'Keep Down',
+    orderLabel: 'Anytime',
+    category: 'Healing',
+    accent: '#C96D51',
+    badge: 'KEEP DOWN • HEAL',
+    glyph: '🍰',
+    summary: 'Discard anytime to remove 1 Wound or Bite.',
+    detail: 'Keep face-down. Discard from your vault to remove 1 Wound or Bite token (blocked if Cursed, Poisoned, or Spoiled Nog).',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_FRUIT_CAKE,
+  },
+  gift: {
+    id: 'gift',
+    name: 'Gift',
+    count: 3,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Misc',
+    accent: '#D4AF37',
+    badge: 'NON • GIFT',
+    glyph: '🎁',
+    summary: 'Reveal NoN: Nice heals/wounds; Naughty wounds Krampus & shuffles NoN.',
+    detail: 'Reveal your NoN card permanently. If Nice, heal 1 wound OR wound another player. If Naughty, Krampus takes 1 wound and face-down NoN cards shuffle.',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_GIFT,
+  },
+  mistletoe: {
+    id: 'mistletoe',
+    name: 'Mistletoe',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#54A86B',
+    badge: 'ADJACENT • 1W',
+    glyph: '🌿',
+    summary: 'Pick an adjacent player — both take 1 wound.',
+    detail: 'Choose either your left or right living neighbor; you each take 1 wound.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_MISTLETOE,
+  },
+  nog: {
+    id: 'nog',
+    name: 'Nog',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Healing',
+    accent: '#E8D5B0',
+    badge: 'HEAL / CLEANSE',
+    glyph: '🥛',
+    summary: 'Remove 1 Spoiled Nog, Wound, or Bite.',
+    detail: 'Removes 1 Spoiled Nog (bypasses its heal block), Wound, or Bite.',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_NOG,
+  },
+  nut_cracker: {
+    id: 'nut_cracker',
+    name: 'Nut Cracker',
+    count: 1,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#C43838',
+    badge: '3RD • +2 WND',
+    glyph: '💂',
+    summary: 'Target takes 2 Wound tokens.',
+    detail: 'Resolves with regular Wounds before Stakes.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_NUT_CRACKER,
+  },
+  possessed_gift: {
+    id: 'possessed_gift',
+    name: 'Possessed Gift',
+    count: 4,
+    timing: 'Keep Up',
+    orderLabel: '1st',
+    category: 'Misc',
+    accent: '#9E3245',
+    badge: '2 = 1W + PEEK',
+    glyph: '💀',
+    summary: 'At 2, discard both, +1 wound, show Krampus your NoN.',
+    detail: 'Keep face-up. At 2 Possessed Gifts, discard both, take 1 wound, and reveal your NoN card privately to Krampus.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_POSSESSED_GIFT,
+  },
+  pud: {
+    id: 'pud',
+    name: 'Pud',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Misc',
+    accent: '#C47B5A',
+    badge: 'GIVE WND / REVEAL',
+    glyph: '🍮',
+    summary: 'Give 1 wound to another player OR reveal your Role card.',
+    detail: 'Give 1 of your own wounds to another living player (non-lethal) OR reveal your Role card face-up.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_PUD,
+  },
+  ruten: {
+    id: 'ruten',
+    name: 'Ruten',
+    count: 3,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#9E7B52',
+    badge: '1W + TRADE NON',
+    glyph: '🪵',
+    summary: '1 wound + trade face-down NoN card with another player.',
+    detail: 'Take 1 preventable wound. Even if prevented, trade NoN cards with another player (revealed NoN cards cannot be moved).',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_RUTEN,
+  },
+  silver_bells: {
+    id: 'silver_bells',
+    name: 'Silver Bells',
+    count: 3,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#C9D6E3',
+    badge: '3RD • +1 WND',
+    glyph: '🔔',
+    summary: 'Target takes 1 Wound.',
+    detail: 'Deals 1 wound token. (Werewolf transformation/lethal clause applies only if Werewolf expansion is active.)',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_SILVER_BELLS,
+  },
+  snowball: {
+    id: 'snowball',
+    name: 'Snowball',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '1st',
+    category: 'Misc',
+    accent: '#A8D8EA',
+    badge: '1ST • PEEK NON',
+    glyph: '❄️',
+    summary: 'Choose 1 player to reveal their NoN card to Krampus.',
+    detail: 'Receiver chooses 1 living player to reveal their Naughty or Nice card privately to Krampus.',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_SNOWBALL,
+  },
+  spoiled_nog: {
+    id: 'spoiled_nog',
+    name: 'Spoiled Nog',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#68B04F',
+    badge: '1W • NO HEAL',
+    glyph: '🤢',
+    summary: '1 preventable wound; if unprevented, blocks healing until Coco/Nog.',
+    detail: 'Deals 1 preventable wound. If not prevented, keep face-up: cannot be healed until Coco or Nog removes it.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_SPOILED_NOG,
+  },
 };
 
 export const ALL_CARD_IDS: BiteCardId[] = [
@@ -1059,6 +1342,48 @@ export const ZOMBIE_CARD_IDS: BiteCardId[] = [
   'wound',
 ];
 
+export const KRAMPUS_CARD_COUNTS: Partial<Record<BiteCardId, number>> = {
+  stake: 3,
+  christmas_spirit: 1,
+  coal: 2,
+  coco: 2,
+  cracker: 2,
+  fruit_cake: 2,
+  gift: 3,
+  hot_coal: 1,
+  mistletoe: 2,
+  nog: 2,
+  nut_cracker: 1,
+  possessed_gift: 4,
+  pud: 2,
+  ruten: 3,
+  silver_bells: 3,
+  snowball: 2,
+  spoiled_nog: 2,
+  torch: 3,
+};
+
+export const KRAMPUS_CARD_IDS: BiteCardId[] = [
+  'stake',
+  'christmas_spirit',
+  'coal',
+  'coco',
+  'cracker',
+  'fruit_cake',
+  'gift',
+  'hot_coal',
+  'mistletoe',
+  'nog',
+  'nut_cracker',
+  'possessed_gift',
+  'pud',
+  'ruten',
+  'silver_bells',
+  'snowball',
+  'spoiled_nog',
+  'torch',
+];
+
 export const ROLE_DEFS: Record<Role, RoleDef> = {
   vampire: {
     id: 'vampire',
@@ -1109,6 +1434,16 @@ export const ROLE_DEFS: Record<Role, RoleDef> = {
     tagline: 'Master of the Dead (Expansion)',
     goal: 'Kill or turn all other players into Zombies (5 wounds to kill; when you die, all Zombies die).',
     image: ROLE_IMG_NECROMANCER,
+  },
+  krampus: {
+    id: 'krampus',
+    name: 'Krampus',
+    emoji: '🎅',
+    accent: '#CC2936',
+    bg: 'rgba(10, 56, 30, 0.55)',
+    tagline: 'Punisher of the Naughty (Expansion)',
+    goal: 'Kill all Naughty players! Nice players win with you. Killed only by Holy Water at 5+ wounds.',
+    image: ROLE_IMG_KRAMPUS,
   },
 };
 

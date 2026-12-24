@@ -93,6 +93,7 @@ export default function App() {
     ghostRevivedKeys: string[];
     zombieKeys: string[];
     disintKeys: string[];
+    nonRevealKeys: string[];
   } | null>(null);
 
   const gs = client.gameState;
@@ -114,6 +115,7 @@ export default function App() {
     const ghostRevivedNotices = gs.roundGhostRevivedNotices || [];
     const zombieNotices = gs.roundZombieNotices || [];
     const disintNotices = gs.roundDisintegrationNotices || [];
+    const nonRevealNotices = gs.roundNonRevealNotices || [];
     const prev = prevStatusRef.current;
 
     // Queue short card deal / pass / discard animations for active players & Ghosts
@@ -138,6 +140,7 @@ export default function App() {
         gs.phase === 'select_pick2' &&
         !gs.myIsRisenRevenant &&
         !gs.myIsZombie &&
+        !gs.myIsKrampus &&
         !isActiveGhost
       ) {
         const livingPlayers = gs.players.filter((p) => p.alive);
@@ -368,6 +371,19 @@ export default function App() {
           curedName: dn.targetName,
         });
       }
+      for (const nr of nonRevealNotices) {
+        if (nr.toKrampusOnly && !gs.myIsKrampus && nr.playerId !== gs.viewerId) continue;
+        const key = `${gs.round}_${nr.playerId}_${nr.toKrampusOnly ? 'k' : 'all'}`;
+        if (prev.nonRevealKeys.includes(key)) continue;
+        nextEvents.push({
+          id: `non_${stamp}_${nr.playerId}_${nr.toKrampusOnly ? 'k' : 'all'}`,
+          type: 'non_reveal',
+          amount: 1,
+          actorName: nr.playerName,
+          actorCrest: nr.crest,
+          nonStatus: nr.nonStatus,
+        });
+      }
 
       // Queue global ROLE REVEALED animations when a living player's role (or Turned card) flips face-up!
       // (Skip players slain this same round or already announced by Holy Water / Cure above.)
@@ -449,6 +465,9 @@ export default function App() {
       ghostRevivedKeys: ghostRevivedNotices.map((gr) => `${gs.round}_${gr.playerId}`),
       zombieKeys: zombieNotices.map((zn) => `${gs.round}_${zn.playerId}`),
       disintKeys: disintNotices.map((dn) => `${gs.round}_${dn.cardUid}`),
+      nonRevealKeys: nonRevealNotices.map(
+        (nr) => `${gs.round}_${nr.playerId}_${nr.toKrampusOnly ? 'k' : 'all'}`
+      ),
     };
   }, [gs]);
 
@@ -483,6 +502,8 @@ export default function App() {
     if (me && !isDraw) {
       if (w === 'revenant') {
         didWin = me.role === 'revenant';
+      } else if (w === 'krampus') {
+        didWin = me.role === 'krampus' || me.nonStatus === 'nice';
       } else if (w === 'necromancer') {
         didWin = me.role === 'necromancer' || Boolean(me.isZombie);
       } else if (w === 'turned_hunter') {
@@ -578,6 +599,7 @@ export default function App() {
           onSubmitChoice={client.submitChoice}
           onUseFeed={client.useFeed}
           onUseVervainCurse={client.useVervainCurse}
+          onUseFruitCake={client.useFruitCake}
           onRemoveStatusWithHoly={client.removeStatusWithHoly}
           onOpenRules={() => setRulesVisible(true)}
           onLeave={client.leaveRoom}
@@ -596,6 +618,7 @@ export default function App() {
             !client.gameState?.myAlive
         )}
         isZombieDeck={Boolean(client.gameState?.myAlive && client.gameState?.myIsZombie)}
+        isKrampusDeck={Boolean(client.gameState?.myAlive && client.gameState?.myIsKrampus)}
         onFinished={handleFinishPhaseAnim}
       />
 

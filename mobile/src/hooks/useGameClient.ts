@@ -290,8 +290,16 @@ export function useGameClient() {
     [sendRaw]
   );
   const setExpansion = useCallback(
-    (payload: { revenantEnabled?: boolean; ghostEnabled?: boolean; necromancerEnabled?: boolean }) =>
-      sendRaw({ type: 'SET_EXPANSION', ...payload }),
+    (payload: {
+      revenantEnabled?: boolean;
+      ghostEnabled?: boolean;
+      necromancerEnabled?: boolean;
+      krampusEnabled?: boolean;
+    }) => sendRaw({ type: 'SET_EXPANSION', ...payload }),
+    [sendRaw]
+  );
+  const useFruitCake = useCallback(
+    () => sendRaw({ type: 'USE_FRUIT_CAKE' }),
     [sendRaw]
   );
   const startGame = useCallback(() => sendRaw({ type: 'START_GAME' }), [sendRaw]);
@@ -386,6 +394,7 @@ export function useGameClient() {
     removeBot,
     setTimer,
     setExpansion,
+    useFruitCake,
     startGame,
     submitDraftPick,
     unselectDraftPick,

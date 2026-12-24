@@ -13,9 +13,10 @@ export const BOT_NAMES = [
   'Lord Ruthven',
   'Lady Lenore',
   'Victor Moreau',
+  'Baron Kramp',
 ];
 
-export const BOT_CRESTS = ['🦇', '🍷', '🌹', '🕯️', '🗝️', '🗡️', '🌙', '⚰️', '👑', '🩸', '💀'];
+export const BOT_CRESTS = ['🦇', '🍷', '🌹', '🕯️', '🗝️', '🗡️', '🌙', '⚰️', '👑', '🩸', '💀', '❄️'];
 
 function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)];
@@ -72,6 +73,10 @@ export function getBotKnownAllyIds(bot, room) {
       if (p.roleRevealed && p.role === 'necromancer') ids.add(p.id);
     } else if (bot.role === 'necromancer') {
       if (p.isZombie) ids.add(p.id);
+    } else if (bot.role === 'krampus') {
+      if (p.nonStatus === 'nice' && (p.nonRevealed || p.nonKnownToKrampus)) {
+        ids.add(p.id);
+      }
     }
   }
   return ids;
@@ -107,6 +112,9 @@ export function chooseBotPlayAssignments(bot, room) {
     const isHelpful =
       card.cardId === 'heal' ||
       card.cardId === 'regenerate' ||
+      card.cardId === 'nog' ||
+      card.cardId === 'coco' ||
+      card.cardId === 'fruit_cake' ||
       card.cardId === 'dodge' ||
       card.cardId === 'garlic' ||
       card.cardId === 'bible' ||
@@ -206,6 +214,27 @@ export function chooseBotPromptAnswer(prompt, player, room) {
     const opts = prompt.options || [];
     const allyOpt = opts.find((o) => allyIds.has(o.uid));
     return allyOpt ? { targetId: allyOpt.uid } : opts[0] ? { targetId: opts[0].uid } : { skip: true };
+  }
+
+  if (prompt.type === 'choose_christmas_spirit') {
+    return { choiceMode: player.wounds >= 1 ? 'reveal_non' : 'take_wounds' };
+  }
+  if (prompt.type === 'choose_gift_action') {
+    if (player.wounds > 0) return { choiceMode: 'heal' };
+    const pool = enemyOthers.length ? enemyOthers : others;
+    return pool[0] ? { choiceMode: 'wound', targetId: pickRandom(pool).id } : { choiceMode: 'heal' };
+  }
+  if (prompt.type === 'choose_pud_action') {
+    if (player.wounds > 0 && others.length > 0) {
+      const pool = enemyOthers.length ? enemyOthers : others;
+      return { choiceMode: 'give_wound', targetId: pickRandom(pool).id };
+    }
+    return { choiceMode: 'reveal_role' };
+  }
+  if (prompt.type === 'choose_mistletoe_target' || prompt.type === 'choose_ruten_target' || prompt.type === 'choose_snowball_target' || prompt.type === 'choose_cracker_target') {
+    const opts = prompt.options || [];
+    const pick = opts.find((o) => !allyIds.has(o.uid)) || opts[0];
+    return pick ? { targetId: pick.uid } : { skip: true };
   }
 
   if (prompt.type === 'choose_feed_save') {

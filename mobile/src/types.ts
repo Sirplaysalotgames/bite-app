@@ -1,4 +1,4 @@
-export type Role = 'human' | 'hunter' | 'vampire' | 'revenant' | 'necromancer';
+export type Role = 'human' | 'hunter' | 'vampire' | 'revenant' | 'necromancer' | 'krampus';
 
 export type BiteCardId =
   | 'bait'
@@ -55,7 +55,24 @@ export type BiteCardId =
   | 'hunger'
   | 'infect'
   | 'protect'
-  | 'regenerate';
+  | 'regenerate'
+  // Krampus Expansion cards
+  | 'christmas_spirit'
+  | 'coal'
+  | 'hot_coal'
+  | 'coco'
+  | 'cracker'
+  | 'fruit_cake'
+  | 'gift'
+  | 'mistletoe'
+  | 'nog'
+  | 'nut_cracker'
+  | 'possessed_gift'
+  | 'pud'
+  | 'ruten'
+  | 'silver_bells'
+  | 'snowball'
+  | 'spoiled_nog';
 
 export type GamePhase =
   | 'lobby'
@@ -91,6 +108,7 @@ export interface RoleDistribution {
   humans: number;
   revenants?: number;
   necromancers?: number;
+  krampus?: number;
 }
 
 export interface PlayerView {
@@ -107,6 +125,9 @@ export interface PlayerView {
   isZombie?: boolean;
   isGhost?: boolean;
   knockedOut?: boolean;
+  nonStatus?: 'naughty' | 'nice' | null;
+  nonRevealed?: boolean;
+  nonKnownToKrampus?: boolean;
   wounds: number;
   biteTokens: number;
   keepDownCount: number;
@@ -149,12 +170,20 @@ export interface ActionPrompt {
     | 'choose_rage_targets'
     | 'choose_seeing_things_target'
     | 'choose_fright_discard'
-    | 'choose_protect_target';
+    | 'choose_protect_target'
+    | 'choose_christmas_spirit'
+    | 'choose_gift_action'
+    | 'choose_pud_action'
+    | 'choose_mistletoe_target'
+    | 'choose_ruten_target'
+    | 'choose_snowball_target'
+    | 'choose_cracker_target';
   playerId: string;
   actingPlayerId?: string;
   possessedTargetName?: string | null;
   possessionCardUid?: string | null;
   sourceCardUid?: string | null;
+  drawnCard?: CardInstance;
   title: string;
   subtitle: string;
   allowSelf?: boolean;
@@ -231,6 +260,8 @@ export interface FinalPlayerSummary {
   crest: string;
   role: Role;
   isZombie?: boolean;
+  nonStatus?: 'naughty' | 'nice' | null;
+  nonRevealed?: boolean;
   turnedCount: number;
   isTurnedHunter: boolean;
   curedOriginal: boolean;
@@ -241,7 +272,7 @@ export interface FinalPlayerSummary {
 }
 
 export interface FinalResults {
-  winner: 'vampires' | 'town' | 'turned_hunter' | 'revenant' | 'necromancer' | 'draw';
+  winner: 'vampires' | 'town' | 'turned_hunter' | 'revenant' | 'necromancer' | 'krampus' | 'draw';
   title: string;
   subtitle: string;
   roundsPlayed: number;
@@ -302,6 +333,21 @@ export interface DisintegrationNotice {
   cardUid: string;
 }
 
+export interface KrampusNotice {
+  playerId: string;
+  playerName: string;
+  crest: string;
+  slain: boolean;
+}
+
+export interface NonRevealNotice {
+  playerId: string;
+  playerName: string;
+  crest: string;
+  nonStatus: 'naughty' | 'nice';
+  toKrampusOnly: boolean;
+}
+
 export interface PossessedTargetView {
   id: string;
   name: string;
@@ -324,6 +370,8 @@ export interface GameStateView {
   ghostDeckRemaining?: number;
   necromancerEnabled?: boolean;
   zombieDeckRemaining?: number;
+  krampusEnabled?: boolean;
+  krampusDeckRemaining?: number;
   daylightActive: boolean;
   roundPeaceCount: number;
   roundHolyWaterReveals: HolyWaterRevealNotice[];
@@ -335,6 +383,8 @@ export interface GameStateView {
   roundGhostRevivedNotices?: GhostRevivedNotice[];
   roundZombieNotices?: ZombieNotice[];
   roundDisintegrationNotices?: DisintegrationNotice[];
+  roundKrampusNotices?: KrampusNotice[];
+  roundNonRevealNotices?: NonRevealNotice[];
   passLeftTargetName: string | null;
   passFromName?: string | null;
   minPlayers: number;
@@ -348,6 +398,9 @@ export interface GameStateView {
   myRole: Role | null;
   myIsRisenRevenant?: boolean;
   myIsZombie?: boolean;
+  myIsKrampus?: boolean;
+  myNonStatus?: 'naughty' | 'nice' | null;
+  myNonRevealed?: boolean;
   myKnownNecromancerId?: string | null;
   myIsGhost?: boolean;
   myKnockedOut?: boolean;

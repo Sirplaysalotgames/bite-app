@@ -12,7 +12,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CARD_BACK_IMAGE, CARD_DEFS, getCardImage, ROLE_CARD_BACK_IMAGE, ROLE_DEFS } from '../cards';
+import { CARD_BACK_IMAGE, CARD_DEFS, getCardImage, NON_CARD_BACK_IMAGE, NON_NAUGHTY_IMAGE, NON_NICE_IMAGE, ROLE_CARD_BACK_IMAGE, ROLE_DEFS } from '../cards';
 import { COLORS, FONTS, SHADOWS } from '../theme';
 import { ActionPrompt, BiteCardId, GameStateView, PlayerView } from '../types';
 import { GameCard } from '../components/GameCard';
@@ -44,10 +44,12 @@ interface GameTableScreenProps {
       flipRole?: boolean;
       skip?: boolean;
       healTarget?: 'wound' | 'bite';
+      choiceMode?: string;
     }
   ) => void;
   onUseFeed: (targetId: string) => void;
   onUseVervainCurse: () => void;
+  onUseFruitCake?: () => void;
   onRemoveStatusWithHoly?: (statusCardId: 'haunted' | 'vengeance') => void;
   onOpenRules: () => void;
   onLeave: () => void;
@@ -77,6 +79,13 @@ function getPromptHeaderCardId(prompt: ActionPrompt): BiteCardId | null {
   if (prompt.type === 'choose_blood_lust_target') return 'blood_lust';
   if (prompt.type === 'choose_fright_discard') return 'fright';
   if (prompt.type === 'choose_protect_target') return 'protect';
+  if (prompt.type === 'choose_christmas_spirit') return 'christmas_spirit';
+  if (prompt.type === 'choose_gift_action') return 'gift';
+  if (prompt.type === 'choose_pud_action') return 'pud';
+  if (prompt.type === 'choose_mistletoe_target') return 'mistletoe';
+  if (prompt.type === 'choose_ruten_target') return 'ruten';
+  if (prompt.type === 'choose_snowball_target') return 'snowball';
+  if (prompt.type === 'choose_cracker_target') return prompt.drawnCard?.cardId || 'cracker';
   if (prompt.type === 'choose_rage_targets') return 'rage';
   if (prompt.type === 'suspicion_flip') return 'suspicion';
   if (prompt.type === 'choose_mob_discard') return 'mob';
@@ -110,13 +119,15 @@ function CardThumb({
         {
           width,
           height,
-          borderColor: cardUid?.startsWith('zmb_')
-            ? '#D98E2B'
-            : cardUid?.startsWith('ghost_')
-              ? '#E5E9F0'
-              : cardUid?.startsWith('rev_')
-                ? '#3FA865'
-                : def.accent || COLORS.gold,
+          borderColor: cardUid?.startsWith('krm_')
+            ? '#CC2936'
+            : cardUid?.startsWith('zmb_')
+              ? '#D98E2B'
+              : cardUid?.startsWith('ghost_')
+                ? '#E5E9F0'
+                : cardUid?.startsWith('rev_')
+                  ? '#3FA865'
+                  : def.accent || COLORS.gold,
         },
       ]}
     >
@@ -142,6 +153,7 @@ export function GameTableScreen({
   onSubmitChoice,
   onUseFeed,
   onUseVervainCurse,
+  onUseFruitCake,
   onRemoveStatusWithHoly,
   onOpenRules,
   onLeave,
@@ -151,6 +163,7 @@ export function GameTableScreen({
   const topPad = Math.max(insets.top, 20) + 12;
   const bottomPad = Math.max(insets.bottom, 16) + 18;
   const [roleVisible, setRoleVisible] = useState(false);
+  const [nonVisible, setNonVisible] = useState(false);
   const [roleZoomOpen, setRoleZoomOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -211,8 +224,10 @@ export function GameTableScreen({
   const livingCount = gameState.players.filter((p) => p.alive).length;
   const sealedCount = gameState.players.filter((p) => p.alive && p.hasSealed).length;
   const hasFeed = gameState.myKeepDown.some((c) => c.cardId === 'feed');
+  const hasFruitCake = gameState.myKeepDown.some((c) => c.cardId === 'fruit_cake');
   const hasVervain = gameState.myKeepDown.some((c) => c.cardId === 'vervain');
   const isCursed = gameState.myKeepUp.some((c) => c.cardId === 'curse');
+  const hasSpoiledNog = gameState.myKeepUp.some((c) => c.cardId === 'spoiled_nog');
   const hasBait = gameState.myKeepDown.some((c) => c.cardId === 'bait');
   const hasMob = gameState.myKeepDown.some((c) => c.cardId === 'mob');
   const hasHallucination = gameState.myKeepDown.some((c) => c.cardId === 'hallucination');
@@ -314,11 +329,13 @@ export function GameTableScreen({
           <Text style={styles.brandText}>BITE</Text>
           <Text style={styles.roundText}>
             RD {gameState.round} • {livingCount} ALIVE •{' '}
-            {gameState.myIsZombie
-              ? `${gameState.zombieDeckRemaining ?? 0} ZMB DECK`
-              : gameState.myIsRisenRevenant
-                ? `${gameState.revenantDeckRemaining ?? 0} REV DECK`
-                : `${gameState.deckRemaining} IN DECK`}
+            {gameState.myIsKrampus
+              ? `${gameState.krampusDeckRemaining ?? 0} KRM DECK`
+              : gameState.myIsZombie
+                ? `${gameState.zombieDeckRemaining ?? 0} ZMB DECK`
+                : gameState.myIsRisenRevenant
+                  ? `${gameState.revenantDeckRemaining ?? 0} REV DECK`
+                  : `${gameState.deckRemaining} IN DECK`}
           </Text>
         </View>
 
@@ -469,6 +486,74 @@ export function GameTableScreen({
           </Pressable>
         )}
 
+        {/* Secret Naughty or Nice Peek Banner (Krampus Expansion) */}
+        {gameState.krampusEnabled && gameState.myNonStatus && (
+          <Pressable
+            onPress={() => {
+              hapticLight();
+              setNonVisible((v) => !v);
+            }}
+            style={[
+              styles.roleBanner,
+              {
+                borderColor: '#2EE5E5',
+                backgroundColor: nonVisible ? 'rgba(6, 42, 46, 0.94)' : 'rgba(8, 28, 32, 0.88)',
+              },
+            ]}
+          >
+            {nonVisible ? (
+              <View style={styles.roleOpenRow}>
+                <View style={[styles.roleThumbWrap, { borderColor: '#2EE5E5' }]}>
+                  <Image
+                    source={gameState.myNonStatus === 'nice' ? NON_NICE_IMAGE : NON_NAUGHTY_IMAGE}
+                    style={styles.roleCardThumbImg}
+                    resizeMode="contain"
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[
+                      styles.roleTitle,
+                      { color: gameState.myNonStatus === 'nice' ? '#7EF5F5' : '#FF9EAA' },
+                    ]}
+                  >
+                    {gameState.myNonStatus === 'nice' ? 'NICE LIST' : 'NAUGHTY LIST'}
+                    {gameState.myNonRevealed ? ' (REVEALED • LOCKED)' : ' (SECRET)'}
+                  </Text>
+                  <Text style={styles.roleGoal}>
+                    {gameState.myNonStatus === 'nice'
+                      ? 'If Krampus wins while alive, you win too!'
+                      : 'Krampus must kill you to win!'}
+                  </Text>
+                </View>
+                <Text style={styles.peekHint}>Hide</Text>
+              </View>
+            ) : (
+              <View style={styles.roleClosedRow}>
+                <View style={[styles.roleClosedBackWrap, { borderColor: '#2EE5E5', backgroundColor: '#009E9E' }]}>
+                  <Image
+                    source={NON_CARD_BACK_IMAGE}
+                    style={styles.roleCardThumbImg}
+                    resizeMode="contain"
+                  />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[styles.roleClosedText, { color: '#7EF5F5' }]}>
+                    {gameState.myNonRevealed
+                      ? `NAUGHTY/NICE: ${gameState.myNonStatus.toUpperCase()} (LOCKED)`
+                      : 'NAUGHTY OR NICE — TAP TO PEEK'}
+                  </Text>
+                  <Text style={styles.peekSub}>
+                    {gameState.myNonRevealed
+                      ? 'Permanently revealed — cannot be moved'
+                      : 'Keep hidden from Krampus & other players'}
+                  </Text>
+                </View>
+              </View>
+            )}
+          </Pressable>
+        )}
+
         {/* Vault + Table Inspector + Status Chips */}
         <View style={styles.statusBar}>
           <Pressable onPress={() => setVaultOpen(true)} style={styles.vaultBtn}>
@@ -529,11 +614,13 @@ export function GameTableScreen({
                 <Text style={styles.lockedText}>
                   {isGhostPlayer
                     ? `Ghost card picked (${sealedCount}/${livingCount}) — waiting...`
-                    : gameState.myIsZombie
-                      ? `1st Zombie card picked (${sealedCount}/${livingCount}) — waiting...`
-                      : gameState.myIsRisenRevenant
-                        ? `1st card picked (${sealedCount}/${livingCount}) — waiting to pick 2nd...`
-                        : `1st card picked (${sealedCount}/${livingCount}) — waiting to pass Left...`}
+                    : gameState.myIsKrampus
+                      ? `1st Krampus card picked (${sealedCount}/${livingCount}) — waiting...`
+                      : gameState.myIsZombie
+                        ? `1st Zombie card picked (${sealedCount}/${livingCount}) — waiting...`
+                        : gameState.myIsRisenRevenant
+                          ? `1st card picked (${sealedCount}/${livingCount}) — waiting to pick 2nd...`
+                          : `1st card picked (${sealedCount}/${livingCount}) — waiting to pass Left...`}
                 </Text>
                 <Pressable onPress={() => onUnselectDraftPick()} style={styles.unsealBtn}>
                   <Text style={styles.unsealText}>Undo</Text>
@@ -543,11 +630,13 @@ export function GameTableScreen({
               <Text style={styles.promptText}>
                 {isGhostPlayer
                   ? 'GHOST DRAFT: Pick 1 of 2 Ghost cards to play (2nd discarded, no passing)'
-                  : gameState.myIsZombie
-                    ? 'ZOMBIE DRAFT 1/2: Pick 1 of 3 Zombie cards (no passing — you keep 2 of 3)'
-                    : gameState.myIsRisenRevenant
-                      ? 'REVENANT DRAFT 1/2: Pick 1 of 3 cards (no passing — you keep the other 2)'
-                      : `SELECTION 1/2: Keep 1 of 3 cards, pass 2 Left ← to ${gameState.passLeftTargetName || 'neighbor'}`}
+                  : gameState.myIsKrampus
+                    ? 'KRAMPUS DRAFT 1/2: Pick 1 of 3 Krampus cards (no passing — you keep 2 of 3)'
+                    : gameState.myIsZombie
+                      ? 'ZOMBIE DRAFT 1/2: Pick 1 of 3 Zombie cards (no passing — you keep 2 of 3)'
+                      : gameState.myIsRisenRevenant
+                        ? 'REVENANT DRAFT 1/2: Pick 1 of 3 cards (no passing — you keep the other 2)'
+                        : `SELECTION 1/2: Keep 1 of 3 cards, pass 2 Left ← to ${gameState.passLeftTargetName || 'neighbor'}`}
               </Text>
             )
           ) : gameState.phase === 'select_pick2' ? (
@@ -570,11 +659,13 @@ export function GameTableScreen({
               </View>
             ) : (
               <Text style={styles.promptText}>
-                {gameState.myIsZombie
-                  ? 'ZOMBIE DRAFT 2/2: Pick 1 of your remaining 2 cards (3rd discarded)'
-                  : gameState.myIsRisenRevenant
-                    ? 'REVENANT DRAFT 2/2: Pick 1 of your remaining 2 cards (3rd discarded)'
-                    : 'SELECTION 2/2: Keep 1 of 2 passed cards (last card discarded)'}
+                {gameState.myIsKrampus
+                  ? 'KRAMPUS DRAFT 2/2: Pick 1 of your remaining 2 cards (3rd discarded)'
+                  : gameState.myIsZombie
+                    ? 'ZOMBIE DRAFT 2/2: Pick 1 of your remaining 2 cards (3rd discarded)'
+                    : gameState.myIsRisenRevenant
+                      ? 'REVENANT DRAFT 2/2: Pick 1 of your remaining 2 cards (3rd discarded)'
+                      : 'SELECTION 2/2: Keep 1 of 2 passed cards (last card discarded)'}
               </Text>
             )
           ) : gameState.phase === 'pre_resolve' ? (
@@ -666,6 +757,17 @@ export function GameTableScreen({
                     {p.isKnownNecromancer && !p.isSelf && p.alive && (
                       <Text style={[styles.allyTag, { color: '#FFD28A' }]}>
                         💀 NECROMANCER (MASTER)
+                      </Text>
+                    )}
+                    {p.nonStatus && !p.isSelf && p.alive && (
+                      <Text
+                        style={[
+                          styles.allyTag,
+                          { color: p.nonStatus === 'nice' ? '#7EF5F5' : '#FF9EAA' },
+                        ]}
+                      >
+                        {p.nonRevealed ? '🔒 ' : '❄️ '}
+                        {p.nonStatus === 'nice' ? 'NICE' : 'NAUGHTY'}
                       </Text>
                     )}
                     {p.isAlly && !p.isSelf && p.alive && (
@@ -911,6 +1013,22 @@ export function GameTableScreen({
               </ScrollView>
             )}
             <View style={styles.modalActions}>
+              {hasFruitCake && !isCursed && !hasSpoiledNog && onUseFruitCake && (gameState.myWounds > 0 || gameState.myBiteTokens > 0) && gameState.myAlive && !isKnockedOut && (
+                <Pressable
+                  onPress={() => {
+                    playCardFlick();
+                    onUseFruitCake();
+                    setVaultOpen(false);
+                  }}
+                  style={[styles.actionBtn, styles.cardActionBtn]}
+                >
+                  <CardThumb cardId="fruit_cake" width={40} />
+                  <View style={styles.cardActionTextCol}>
+                    <Text style={styles.cardActionTitle}>EAT FRUIT CAKE</Text>
+                    <Text style={styles.cardActionSub}>Remove 1 Wound or Bite token</Text>
+                  </View>
+                </Pressable>
+              )}
               {hasFeed && gameState.myWounds > 0 && gameState.myAlive && !isKnockedOut && (
                 <Pressable
                   onPress={() => {
@@ -1478,13 +1596,21 @@ export function GameTableScreen({
               {(activePrompt.type === 'choose_blood_lust_target' ||
                 activePrompt.type === 'choose_horror_target' ||
                 activePrompt.type === 'choose_seeing_things_target' ||
-                activePrompt.type === 'choose_protect_target') && (
+                activePrompt.type === 'choose_protect_target' ||
+                activePrompt.type === 'choose_mistletoe_target' ||
+                activePrompt.type === 'choose_ruten_target' ||
+                activePrompt.type === 'choose_snowball_target' ||
+                activePrompt.type === 'choose_cracker_target') && (
                 <ScrollView style={{ maxHeight: 240, width: '100%' }}>
                   <View style={styles.choiceList}>
                     {gameState.players
                       .filter(
                         (p) =>
-                          activePrompt.type === 'choose_protect_target'
+                          activePrompt.type === 'choose_protect_target' ||
+                          activePrompt.type === 'choose_mistletoe_target' ||
+                          activePrompt.type === 'choose_ruten_target' ||
+                          activePrompt.type === 'choose_snowball_target' ||
+                          activePrompt.type === 'choose_cracker_target'
                             ? Boolean(activePrompt.options?.some((o) => o.uid === p.id))
                             : p.alive &&
                               ((activePrompt.type !== 'choose_blood_lust_target' &&
@@ -1512,6 +1638,103 @@ export function GameTableScreen({
                       ))}
                   </View>
                 </ScrollView>
+              )}
+
+              {activePrompt.type === 'choose_christmas_spirit' && (
+                <View style={styles.modalActions}>
+                  <Pressable
+                    onPress={() => {
+                      playCardFlick();
+                      onSubmitChoice(activePrompt.id, { choiceMode: 'take_wounds' });
+                    }}
+                    style={styles.actionBtn}
+                  >
+                    <Text style={styles.actionBtnText}>TAKE 2 WOUNDS</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      playCardFlick();
+                      onSubmitChoice(activePrompt.id, { choiceMode: 'reveal_non' });
+                    }}
+                    style={styles.secondaryBtn}
+                  >
+                    <Text style={styles.secondaryBtnText}>REVEAL NAUGHTY / NICE CARD</Text>
+                  </Pressable>
+                </View>
+              )}
+
+              {activePrompt.type === 'choose_gift_action' && (
+                <View style={styles.modalActions}>
+                  <Pressable
+                    onPress={() => {
+                      playCardFlick();
+                      onSubmitChoice(activePrompt.id, { choiceMode: 'heal' });
+                    }}
+                    style={styles.actionBtn}
+                  >
+                    <Text style={styles.actionBtnText}>REMOVE 1 WOUND</Text>
+                  </Pressable>
+                  <Text style={[styles.modalSub, { marginTop: 4 }]}>OR wound another player:</Text>
+                  <ScrollView style={{ maxHeight: 170, width: '100%' }}>
+                    <View style={styles.choiceList}>
+                      {gameState.players
+                        .filter((p) => p.alive && p.id !== activePrompt.playerId)
+                        .map((p) => (
+                          <Pressable
+                            key={p.id}
+                            onPress={() => {
+                              playCardFlick();
+                              onSubmitChoice(activePrompt.id, { choiceMode: 'wound', targetId: p.id });
+                            }}
+                            style={styles.choiceBtn}
+                          >
+                            <Text style={styles.choiceBtnText}>
+                              {p.crest} {p.name} • {p.wounds} Wnd
+                            </Text>
+                          </Pressable>
+                        ))}
+                    </View>
+                  </ScrollView>
+                </View>
+              )}
+
+              {activePrompt.type === 'choose_pud_action' && (
+                <View style={styles.modalActions}>
+                  <Pressable
+                    onPress={() => {
+                      playCardFlick();
+                      onSubmitChoice(activePrompt.id, { choiceMode: 'reveal_role' });
+                    }}
+                    style={styles.secondaryBtn}
+                  >
+                    <Text style={styles.secondaryBtnText}>REVEAL YOUR ROLE CARD</Text>
+                  </Pressable>
+                  {gameState.myWounds > 0 && (
+                    <>
+                      <Text style={[styles.modalSub, { marginTop: 4 }]}>OR give 1 wound to:</Text>
+                      <ScrollView style={{ maxHeight: 170, width: '100%' }}>
+                        <View style={styles.choiceList}>
+                          {gameState.players
+                            .filter((p) => p.alive && p.id !== activePrompt.playerId)
+                            .map((p) => (
+                              <Pressable
+                                key={p.id}
+                                onPress={() => {
+                                  playCardFlick();
+                                  onSubmitChoice(activePrompt.id, { choiceMode: 'give_wound', targetId: p.id });
+                                }}
+                                style={styles.choiceBtn}
+                              >
+                                <Text style={styles.choiceBtnText}>
+                                  {p.crest} {p.name} • {p.wounds} Wnd
+                                </Text>
+                              </Pressable>
+                            ))}
+                        </View>
+                      </ScrollView>
+                    </>
+                  )}
+                </View>
               )}
 
               {(activePrompt.type === 'choose_hallucination_targets' ||

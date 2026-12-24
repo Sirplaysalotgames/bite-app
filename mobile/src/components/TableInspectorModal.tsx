@@ -142,6 +142,18 @@ export function TableInspectorModal({
                           {p.curedOriginal ? 'Cured Vampire ("Human")' : rDef.name}
                         </Text>
                       ) : null}
+                      {p.nonStatus && (
+                        <Text
+                          style={[
+                            styles.roleNote,
+                            { color: p.nonStatus === 'nice' ? '#7EF5F5' : '#FF9EAA' },
+                          ]}
+                        >
+                          {p.nonRevealed ? '🔒 ' : '❄️ '}
+                          {p.nonStatus === 'nice' ? 'NICE' : 'NAUGHTY'}
+                          {!p.nonRevealed && p.nonKnownToKrampus ? ' (Known to Krampus)' : ''}
+                        </Text>
+                      )}
                       {p.turnedRevealed && p.alive && (
                         <Text style={styles.turnedNote}>Revealed: Turned Vampire</Text>
                       )}

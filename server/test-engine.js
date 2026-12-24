@@ -1729,4 +1729,116 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(rm.players.filter((p) => p.role === 'necromancer').length, 1);
 }
 
+// 31. Krampus Expansion: 13P max, 40-card deck, NoN counts, Holy Water kill, Candy Cane Stake, Coal/Gift/Spoiled Nog/Coco/Nog/Fruit Cake/Possessed Gift/Snowball/Ruten/Mistletoe/Cracker/Pud, Win conditions
+{
+  const gmK = new GameManager(() => {});
+  const { room: rk, playerId: hk } = gmK.createRoom({ hostName: 'Krm', crest: '🎅' });
+  for (let i = 0; i < 3; i++) assert.ok(gmK.addBot(rk.code, hk).ok);
+  assert.ok(gmK.setExpansion(rk.code, hk, { revenantEnabled: true, necromancerEnabled: true, krampusEnabled: true }).ok);
+  assert.equal(gmK.getPlayerView(rk, hk).maxPlayers, 13, 'Max players is 13 with all 3 expansions');
+  for (let i = 0; i < 9; i++) assert.ok(gmK.addBot(rk.code, hk).ok);
+  assert.ok(gmK.addBot(rk.code, hk).error, 'Caps at 13 players');
+  assert.ok(gmK.startGame(rk.code, hk).ok, '13-player game starts cleanly!');
+
+  assert.equal(rk.krampusDeck.length + rk.players.reduce((s, p) => s + p.hand.length, 0) - (12 * 3), 40, 'Krampus deck has 40 cards total');
+  const kr = rk.players.find((p) => p.role === 'krampus');
+  assert.ok(kr, 'Krampus role assigned');
+  assert.equal(kr.roleRevealed, true, 'Krampus is revealed at game start');
+  assert.equal(kr.nonStatus, null, 'Krampus does NOT receive a NoN card');
+  assert.equal(rk.players.filter((p) => p.nonStatus === 'nice').length, 5, '13P deals exactly 5 Nice cards');
+  assert.equal(rk.players.filter((p) => p.nonStatus === 'naughty').length, 7, '13P deals remaining 7 Naughty cards');
+
+  // Smaller 4-player Krampus game for focused mechanic tests
+  const gmK4 = new GameManager(() => {});
+  const { room: r4, playerId: h4 } = gmK4.createRoom({ hostName: 'Krampus', crest: '🎅' });
+  gmK4.joinRoom({ code: r4.code, name: 'Vamp', crest: '🦇' });
+  gmK4.joinRoom({ code: r4.code, name: 'NiceP', crest: '🕯️' });
+  gmK4.joinRoom({ code: r4.code, name: 'NaughtyP', crest: '🗡️' });
+  assert.ok(gmK4.setExpansion(r4.code, h4, { krampusEnabled: true }).ok);
+  assert.ok(gmK4.startGame(r4.code, h4).ok);
+  const [kp, vp, niceP, naughtyP] = r4.players;
+  kp.role = 'krampus'; kp.roleRevealed = true; kp.nonStatus = null; kp.wounds = 0; kp.alive = true;
+  vp.role = 'vampire'; vp.nonStatus = 'naughty'; vp.nonRevealed = false; vp.wounds = 0; vp.alive = true;
+  niceP.role = 'human'; niceP.nonStatus = 'nice'; niceP.nonRevealed = false; niceP.wounds = 0; niceP.alive = true;
+  naughtyP.role = 'hunter'; naughtyP.nonStatus = 'naughty'; naughtyP.nonRevealed = false; naughtyP.wounds = 0; naughtyP.alive = true;
+
+  // Krampus draws 3 from Krampus Deck, keeps 2, discards 3rd (no passing!)
+  gmK4.beginSelectionPick1(r4);
+  assert.equal(kp.hand.length, 3);
+  assert.ok(kp.hand.every((c) => c.uid.startsWith('krm_')), 'Krampus draws krm_ cards');
+  for (const pl of r4.players) gmK4.submitDraftPick(r4.code, pl.id, pl.hand[0].uid);
+  assert.equal(kp.hand.length, 2, 'Krampus keeps remaining 2 cards without passing');
+  for (const pl of r4.players) gmK4.submitDraftPick(r4.code, pl.id, pl.hand[0].uid);
+  assert.equal(kp.chosenCards.length, 2);
+  assert.ok(r4.krampusDiscard.length >= 1, 'Krampus 3rd card discarded to krampusDiscard');
+  assert.ok(r4.discard.every((c) => !String(c.uid).startsWith('krm_')), 'No krm_ cards leaked into main discard');
+
+  // Candy Cane Stake kills Vampire at 4+ wounds (survives at 3!)
+  vp.wounds = 3;
+  r4.roundPasses = [{ senderId: kp.id, cardUid: 'krm_stake_1', cardId: 'stake', targetId: vp.id }];
+  gmK4.beginResolutionPipeline(r4);
+  assert.equal(vp.alive, true, 'Vampire survives Candy Cane Stake at 3 wounds (takes 4th)');
+  assert.equal(vp.wounds, 4);
+  r4.roundPasses = [{ senderId: kp.id, cardUid: 'krm_stake_2', cardId: 'stake', targetId: vp.id }];
+  gmK4.beginResolutionPipeline(r4);
+  assert.equal(vp.alive, false, 'Vampire dies to Candy Cane Stake at 4+ wounds');
+  // While Krampus is alive, Town does NOT win even though Vampire is dead!
+  assert.equal(r4.phase, 'round_end', 'Other win conditions void while Krampus is alive');
+
+  // Spoiled Nog blocks Heal, Coco removes Spoiled Nog!
+  niceP.wounds = 0; niceP.keepUp = [];
+  r4.roundPasses = [{ senderId: kp.id, cardUid: 'krm_sn_1', cardId: 'spoiled_nog', targetId: niceP.id }];
+  gmK4.beginResolutionPipeline(r4);
+  assert.equal(niceP.keepUp.some((c) => c.cardId === 'spoiled_nog'), true, 'Unprevented Spoiled Nog stays face-up');
+  assert.equal(niceP.wounds, 1);
+  r4.roundPasses = [{ senderId: naughtyP.id, cardUid: 'heal_sn', cardId: 'heal', targetId: niceP.id }];
+  gmK4.beginResolutionPipeline(r4);
+  assert.equal(niceP.wounds, 1, 'Spoiled Nog blocked normal Heal');
+  r4.roundPasses = [{ senderId: kp.id, cardUid: 'krm_coco_1', cardId: 'coco', targetId: kp.id }];
+  gmK4.beginResolutionPipeline(r4);
+  assert.equal(niceP.keepUp.some((c) => c.cardId === 'spoiled_nog'), false, 'Coco bypassed & removed Spoiled Nog');
+
+  // Fruit Cake heals 1 wound from vault
+  niceP.keepDown = [{ uid: 'krm_fc_1', cardId: 'fruit_cake' }];
+  assert.ok(gmK4.useFruitCake(r4.code, niceP.id).ok);
+  assert.equal(niceP.wounds, 0, 'Fruit Cake healed 1 wound');
+
+  // Coal on Nice player reveals NoN (locked!), wounds Krampus!
+  kp.wounds = 0;
+  r4.roundPasses = [{ senderId: kp.id, cardUid: 'krm_coal_1', cardId: 'coal', targetId: niceP.id }];
+  gmK4.beginResolutionPipeline(r4);
+  assert.equal(niceP.nonRevealed, true, 'Coal permanently revealed Nice NoN card');
+  assert.equal(kp.wounds, 1, 'Coal on Nice player backfired on Krampus');
+
+  // Possessed Gift x2 discards both, +1 wound, reveals NoN privately to Krampus!
+  naughtyP.wounds = 0; naughtyP.nonKnownToKrampus = false;
+  naughtyP.keepUp = [{ uid: 'krm_pg_1', cardId: 'possessed_gift' }];
+  r4.roundPasses = [{ senderId: kp.id, cardUid: 'krm_pg_2', cardId: 'possessed_gift', targetId: naughtyP.id }];
+  gmK4.beginResolutionPipeline(r4);
+  assert.equal(naughtyP.keepUp.filter((c) => c.cardId === 'possessed_gift').length, 0);
+  assert.equal(naughtyP.wounds, 1);
+  assert.equal(naughtyP.nonKnownToKrampus, true, '2 Possessed Gifts revealed NoN privately to Krampus');
+  assert.equal(gmK4.getPlayerView(r4, kp.id).players.find((p) => p.id === naughtyP.id).nonStatus, 'naughty');
+  assert.equal(gmK4.getPlayerView(r4, niceP.id).players.find((p) => p.id === naughtyP.id).nonStatus, null, 'Other players do not see Krampus-only reveal');
+
+  // Holy Water deals 1 wound below 5 wounds, then kills Krampus at 5+ wounds!
+  kp.wounds = 4;
+  r4.roundPasses = [{ senderId: naughtyP.id, cardUid: 'hw_k1', cardId: 'holy_water', targetId: kp.id }];
+  gmK4.beginResolutionPipeline(r4);
+  assert.equal(kp.wounds, 5, 'Holy Water dealt 1 wound to Krampus (4->5)');
+  assert.equal(kp.alive, true, 'Krampus survives 5th wound from Holy Water');
+  r4.roundPasses = [{ senderId: naughtyP.id, cardUid: 'hw_k2', cardId: 'holy_water', targetId: kp.id }];
+  gmK4.beginResolutionPipeline(r4);
+  assert.equal(kp.alive, false, 'Holy Water kills Krampus at 5+ wounds!');
+  assert.equal(r4.phase, 'game_over', 'Standard win conditions resume after Krampus dies');
+  assert.equal(r4.finalResults.winner, 'town', 'Town wins now that Vampire & Krampus are dead');
+
+  // Krampus & Nice win if all Naughty players die while Krampus is alive!
+  kp.alive = true; kp.wounds = 0; naughtyP.alive = false; vp.alive = false; niceP.alive = true;
+  r4.phase = 'round_end'; r4.roundPasses = [];
+  gmK4.beginResolutionPipeline(r4);
+  assert.equal(r4.phase, 'game_over');
+  assert.equal(r4.finalResults.winner, 'krampus', 'Krampus & Nice win when all Naughty players die!');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

@@ -13,6 +13,8 @@ export const TURNED_HUNTER_STAKE_WOUNDS = 4;
 export const REVENANT_FINAL_WOUNDS = 3;
 export const NECROMANCER_LETHAL_WOUNDS = 5;
 export const ZOMBIE_LETHAL_WOUNDS = 4;
+export const KRAMPUS_KILL_WOUNDS = 5;
+export const CANDY_CANE_STAKE_WOUNDS = 4;
 
 export const CARD_DEFS = {
   bait: {
@@ -432,11 +434,30 @@ export const ROLE_DISTRIBUTION = {
   9: { vampires: 2, hunters: 1, humans: 6 },
   10: { vampires: 2, hunters: 2, humans: 6 },
   11: { vampires: 2, hunters: 2, humans: 7 }, // 1 expansion replaces 1 Human -> 2V, 2H, 6Hum, 1 Exp
-  12: { vampires: 2, hunters: 2, humans: 8 }, // both expansions replace 2 Humans -> 2V, 2H, 6Hum, 1 Rev, 1 Nec
+  12: { vampires: 2, hunters: 2, humans: 8 }, // 2 expansions replace 2 Humans -> 2V, 2H, 6Hum, 2 Exp
+  13: { vampires: 2, hunters: 2, humans: 9 }, // 3 expansions replace 3 Humans -> 2V, 2H, 6Hum, 1 Rev, 1 Nec, 1 Krm
 };
 
-export function getMaxPlayers(revenantEnabled = false, necromancerEnabled = false) {
-  return MAX_PLAYERS + (revenantEnabled ? 1 : 0) + (necromancerEnabled ? 1 : 0);
+export function getMaxPlayers(
+  revenantEnabled = false,
+  necromancerEnabled = false,
+  krampusEnabled = false
+) {
+  return (
+    MAX_PLAYERS +
+    (revenantEnabled ? 1 : 0) +
+    (necromancerEnabled ? 1 : 0) +
+    (krampusEnabled ? 1 : 0)
+  );
+}
+
+export function getNiceCount(playerCount) {
+  if (playerCount <= 3) return 0;
+  if (playerCount <= 5) return 1;
+  if (playerCount <= 7) return 2;
+  if (playerCount <= 9) return 3;
+  if (playerCount <= 11) return 4;
+  return 5;
 }
 
 // Revenant Expansion cards (separate 47-card Revenant Deck + Remains in main deck)
@@ -816,7 +837,275 @@ export const ALL_CARD_DEFS = {
     storeMode: 'instant',
     allowSelf: true,
   },
+  // Krampus Expansion cards (40-card green+red snowflake deck)
+  christmas_spirit: {
+    id: 'christmas_spirit',
+    name: 'Christmas Spirit',
+    count: 1,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#8CD1E8',
+    badge: '2 WND OR REVEAL',
+    glyph: '👻',
+    summary: 'Take 2 wounds OR permanently reveal your Naughty or Nice card.',
+    detail: 'Receiver chooses: take 2 wounds OR permanently reveal their Naughty or Nice (NoN) card face-up (cannot be moved once revealed).',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  coal: {
+    id: 'coal',
+    name: 'Coal',
+    count: 2,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#A8B0BA',
+    badge: 'NON CHECK • 1W',
+    glyph: '🪨',
+    summary: 'Reveal NoN: Naughty takes 1 wound; Nice wounds Krampus & shuffles face-down NoN.',
+    detail: 'Reveal your NoN card permanently. If Naughty, take 1 wound. If Nice, Krampus takes 1 wound and all players with face-down NoN cards randomly trade them.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  hot_coal: {
+    id: 'hot_coal',
+    name: 'Hot Coal',
+    count: 1,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#FF6B42',
+    badge: 'NON CHECK • 2W',
+    glyph: '🔥',
+    summary: 'Reveal NoN: Naughty takes 2 wounds; Nice wounds Krampus ×2 & shuffles NoN.',
+    detail: 'Reveal your NoN card permanently. If Naughty, take 2 wounds. If Nice, Krampus takes 2 wounds and all players with face-down NoN cards randomly trade them.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  coco: {
+    id: 'coco',
+    name: 'Coco',
+    count: 2,
+    timing: 'Instant',
+    order: 3,
+    category: 'Healing',
+    accent: '#D1A06B',
+    badge: 'ALL HEAL 1',
+    glyph: '☕',
+    summary: 'All players remove 1 Wound, Bite, or Spoiled Nog from themselves.',
+    detail: 'Every living player removes 1 Spoiled Nog (bypasses Spoiled Nog heal block), Wound, or Bite.',
+    storeMode: 'instant',
+    allowSelf: true,
+  },
+  cracker: {
+    id: 'cracker',
+    name: 'Cracker',
+    count: 2,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#E04D4D',
+    badge: '1W + DRAW/PLAY',
+    glyph: '🧨',
+    summary: 'Target takes 1 wound and immediately draws & plays 1 main-deck card.',
+    detail: 'Receiver takes 1 preventable wound, AND even if prevented, draws 1 main-deck card and plays it immediately on a chosen living player.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  fruit_cake: {
+    id: 'fruit_cake',
+    name: 'Fruit Cake',
+    count: 2,
+    timing: 'Keep Down',
+    order: 0,
+    category: 'Healing',
+    accent: '#C96D51',
+    badge: 'KEEP DOWN • HEAL',
+    glyph: '🍰',
+    summary: 'Keep face-down; discard anytime to remove 1 Wound or Bite from yourself.',
+    detail: 'Discard from your face-down vault to remove 1 Wound or Bite token from yourself. Blocked if Cursed, Poisoned, or Spoiled Nog.',
+    storeMode: 'keep_down',
+    allowSelf: true,
+  },
+  gift: {
+    id: 'gift',
+    name: 'Gift',
+    count: 3,
+    timing: 'Instant',
+    order: 3,
+    category: 'Misc',
+    accent: '#D4AF37',
+    badge: 'NON CHECK • GIFT',
+    glyph: '🎁',
+    summary: 'Reveal NoN: Nice heals 1 or wounds another; Naughty wounds Krampus & shuffles NoN.',
+    detail: 'Reveal your NoN card permanently. If Nice, choose to remove 1 wound OR wound another player. If Naughty, Krampus takes 1 wound and all face-down NoN cards randomly trade.',
+    storeMode: 'instant',
+    allowSelf: true,
+  },
+  mistletoe: {
+    id: 'mistletoe',
+    name: 'Mistletoe',
+    count: 2,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#54A86B',
+    badge: 'ADJACENT • 1W',
+    glyph: '🌿',
+    summary: 'Choose an adjacent living player; you each take 1 wound.',
+    detail: 'Receiver chooses either their left or right living neighbor — both take 1 wound.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  nog: {
+    id: 'nog',
+    name: 'Nog',
+    count: 2,
+    timing: 'Instant',
+    order: 3,
+    category: 'Healing',
+    accent: '#E8D5B0',
+    badge: 'HEAL / CLEANSE',
+    glyph: '🥛',
+    summary: 'Remove 1 Wound, Bite, or Spoiled Nog.',
+    detail: 'Removes 1 Spoiled Nog (bypasses Spoiled Nog heal block), Wound, or Bite.',
+    storeMode: 'instant',
+    allowSelf: true,
+  },
+  nut_cracker: {
+    id: 'nut_cracker',
+    name: 'Nut Cracker',
+    count: 1,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#C43838',
+    badge: '3RD • +2 WND',
+    glyph: '💂',
+    summary: 'Target takes 2 Wound tokens.',
+    detail: 'Resolves with regular Wounds before Stakes.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  possessed_gift: {
+    id: 'possessed_gift',
+    name: 'Possessed Gift',
+    count: 4,
+    timing: 'Keep Up',
+    order: 1,
+    category: 'Misc',
+    accent: '#9E3245',
+    badge: '2 = 1W + PEEK',
+    glyph: '💀',
+    summary: 'At 2, discard both, take 1 wound, and show Krampus your NoN card.',
+    detail: 'Keep face-up. If you ever have 2 Possessed Gifts, discard both, take 1 wound, and reveal your NoN card privately to Krampus.',
+    storeMode: 'keep_up',
+    allowSelf: false,
+  },
+  pud: {
+    id: 'pud',
+    name: 'Pud',
+    count: 2,
+    timing: 'Instant',
+    order: 3,
+    category: 'Misc',
+    accent: '#C47B5A',
+    badge: 'GIVE WND / REVEAL',
+    glyph: '🍮',
+    summary: 'Give 1 of your wounds to another player OR reveal your Role card.',
+    detail: 'Receiver chooses: transfer 1 of their own wounds to another living player (non-lethal) OR reveal their Role card face-up.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  ruten: {
+    id: 'ruten',
+    name: 'Ruten',
+    count: 3,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#9E7B52',
+    badge: '1W + TRADE NON',
+    glyph: '🪵',
+    summary: 'Take 1 wound & trade NoN cards with another player (even if prevented).',
+    detail: 'Deals 1 preventable wound. Even if prevented, trade NoN cards with another player (revealed NoN cards cannot be moved).',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  silver_bells: {
+    id: 'silver_bells',
+    name: 'Silver Bells',
+    count: 3,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#C9D6E3',
+    badge: '3RD • +1 WND',
+    glyph: '🔔',
+    summary: 'Target takes 1 Wound (Werewolf rule inactive until Werewolf expansion).',
+    detail: 'Deals 1 wound token. (Werewolf transformation / 4-wound lethal clause applies only if Werewolf expansion is active.)',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  snowball: {
+    id: 'snowball',
+    name: 'Snowball',
+    count: 2,
+    timing: 'Instant',
+    order: 1,
+    category: 'Misc',
+    accent: '#A8D8EA',
+    badge: '1ST • PEEK NON',
+    glyph: '❄️',
+    summary: 'Choose 1 player to reveal their NoN card privately to Krampus.',
+    detail: 'Receiver picks a living player whose Naughty or Nice card is revealed only to Krampus.',
+    storeMode: 'instant',
+    allowSelf: true,
+  },
+  spoiled_nog: {
+    id: 'spoiled_nog',
+    name: 'Spoiled Nog',
+    count: 2,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#68B04F',
+    badge: '1W • NO HEAL',
+    glyph: '🤢',
+    summary: '1 preventable Wound; if not prevented, blocks healing until Coco or Nog.',
+    detail: 'Deals 1 preventable wound. If not prevented, keep face-up: you cannot be healed until removed by Coco or Nog.',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
 };
+
+// Exact 40-card Krampus Deck counts
+export const KRAMPUS_DECK_COUNTS = {
+  stake: 3, // Candy Cane artwork (kills Vampire at 4+ wounds!)
+  christmas_spirit: 1,
+  coal: 2,
+  coco: 2,
+  cracker: 2,
+  fruit_cake: 2,
+  gift: 3,
+  hot_coal: 1,
+  mistletoe: 2,
+  nog: 2,
+  nut_cracker: 1,
+  possessed_gift: 4,
+  pud: 2,
+  ruten: 3,
+  silver_bells: 3,
+  snowball: 2,
+  spoiled_nog: 2,
+  torch: 3,
+};
+
+export const EXPECTED_KRAMPUS_DECK_TOTAL = Object.values(KRAMPUS_DECK_COUNTS).reduce(
+  (sum, c) => sum + c,
+  0
+); // 40
 
 // Exact 28-card Zombie Deck counts (Necromancer Expansion)
 export const ZOMBIE_DECK_COUNTS = {
@@ -890,19 +1179,30 @@ export const EXPECTED_REVENANT_DECK_TOTAL = Object.values(REVENANT_DECK_COUNTS).
 export function getRoleDistribution(
   playerCount,
   revenantEnabled = false,
-  necromancerEnabled = false
+  necromancerEnabled = false,
+  krampusEnabled = false
 ) {
   const base = ROLE_DISTRIBUTION[playerCount];
   if (!base) return null;
   const rev = revenantEnabled ? 1 : 0;
   // Rulebook: Revenant and Necromancer cannot be used together in a 3-player game!
   const nec = necromancerEnabled && !(revenantEnabled && playerCount < 4) ? 1 : 0;
+  const krm = krampusEnabled ? 1 : 0;
+  // Ensure at least 1 Vamp + 1 Hunter remain even in tiny games with expansions
+  let humans = base.humans - rev - nec - krm;
+  let vampires = base.vampires;
+  let hunters = base.hunters;
+  if (humans < 0) {
+    // At 3P with Krampus + Revenant/Necromancer, drop Hunter/Human gracefully only if needed
+    humans = 0;
+  }
   return {
-    vampires: base.vampires,
-    hunters: base.hunters,
-    humans: Math.max(0, base.humans - rev - nec),
+    vampires,
+    hunters,
+    humans,
     revenants: rev,
     necromancers: nec,
+    krampus: krm,
   };
 }
 
@@ -918,13 +1218,14 @@ export function shuffle(arr) {
 export function assignSecretRoles(
   playerCount,
   revenantEnabled = false,
-  necromancerEnabled = false
+  necromancerEnabled = false,
+  krampusEnabled = false
 ) {
-  const maxAllowed = getMaxPlayers(revenantEnabled, necromancerEnabled);
+  const maxAllowed = getMaxPlayers(revenantEnabled, necromancerEnabled, krampusEnabled);
   if (playerCount < MIN_PLAYERS || playerCount > maxAllowed) {
     throw new Error(`Unsupported player count: ${playerCount}. Bite supports ${MIN_PLAYERS}–${maxAllowed} players with these expansions.`);
   }
-  const dist = getRoleDistribution(playerCount, revenantEnabled, necromancerEnabled);
+  const dist = getRoleDistribution(playerCount, revenantEnabled, necromancerEnabled, krampusEnabled);
   if (!dist) {
     throw new Error(`Unsupported player count: ${playerCount}.`);
   }
@@ -934,6 +1235,7 @@ export function assignSecretRoles(
     ...Array(dist.humans).fill('human'),
     ...Array(dist.revenants || 0).fill('revenant'),
     ...Array(dist.necromancers || 0).fill('necromancer'),
+    ...Array(dist.krampus || 0).fill('krampus'),
   ];
   return shuffle(pool);
 }
@@ -988,6 +1290,19 @@ export function createZombieDeck() {
   return shuffle(deck);
 }
 
+export function createKrampusDeck() {
+  const deck = [];
+  for (const [cardId, count] of Object.entries(KRAMPUS_DECK_COUNTS)) {
+    for (let i = 0; i < count; i++) {
+      deck.push({
+        uid: `krm_${cardId}_${uidCounter++}`,
+        cardId,
+      });
+    }
+  }
+  return shuffle(deck);
+}
+
 export function createRevenantDeck() {
   const deck = [];
   for (const [cardId, count] of Object.entries(REVENANT_DECK_COUNTS)) {
@@ -1033,19 +1348,31 @@ export function isZombie(player) {
   return Boolean(player?.isZombie);
 }
 
+export function isKrampus(player) {
+  return player?.role === 'krampus';
+}
+
 export function isTurnedHunter(player) {
-  if (player.isZombie || player.role === 'necromancer') return false;
+  if (player.isZombie || player.role === 'necromancer' || player.role === 'krampus') return false;
   return player.role === 'hunter' && (player.turnedCount || 0) > 0;
 }
 
 export function isVampireNow(player) {
-  if (player.isZombie || player.role === 'necromancer' || player.role === 'revenant') return false;
+  if (
+    player.isZombie ||
+    player.role === 'necromancer' ||
+    player.role === 'revenant' ||
+    player.role === 'krampus'
+  ) {
+    return false;
+  }
   if (player.role === 'vampire') return true;
   return (player.turnedCount || 0) > 0;
 }
 
 /**
  * Returns the team this player currently belongs to:
+ * - 'krampus': Krampus (when alive, Nice players win with Krampus!)
  * - 'necromancer': Necromancer and all Zombies (and Zombie Ghosts!)
  * - 'revenant': Revenant (solo team — wins by dying once, then killing the Remains holder)
  * - 'turned_hunter': solo team (must kill ALL Humans and ALL Vampires!)
@@ -1053,6 +1380,7 @@ export function isVampireNow(player) {
  * - 'town': Humans and non-Turned Hunters
  */
 export function getTeamNow(player) {
+  if (player.role === 'krampus') return 'krampus';
   if (player.role === 'necromancer' || player.isZombie) return 'necromancer';
   if (player.role === 'revenant') return 'revenant';
   if (isTurnedHunter(player)) return 'turned_hunter';
@@ -1061,6 +1389,7 @@ export function getTeamNow(player) {
 }
 
 export function isMortalNow(player) {
+  if (player.role === 'krampus') return false; // Killed only by Holy Water at 5+ wounds!
   if (player.isZombie || player.role === 'necromancer') return true;
   if (player.role === 'revenant') return !player.revenantRisen;
   if (isTurnedHunter(player)) return false;

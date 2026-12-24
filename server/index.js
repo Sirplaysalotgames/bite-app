@@ -208,7 +208,15 @@ wss.on('connection', (ws) => {
             typeof msg.ghostEnabled === 'boolean' ? msg.ghostEnabled : undefined,
           necromancerEnabled:
             typeof msg.necromancerEnabled === 'boolean' ? msg.necromancerEnabled : undefined,
+          krampusEnabled:
+            typeof msg.krampusEnabled === 'boolean' ? msg.krampusEnabled : undefined,
         });
+        if (res?.error) send(ws, { type: 'ERROR', message: res.error });
+        break;
+      }
+      case 'USE_FRUIT_CAKE': {
+        if (!meta) return;
+        const res = gameManager.useFruitCake(meta.roomCode, meta.playerId);
         if (res?.error) send(ws, { type: 'ERROR', message: res.error });
         break;
       }

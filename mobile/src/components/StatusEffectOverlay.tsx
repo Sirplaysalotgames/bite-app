@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { CARD_DEFS, getCardImage, ROLE_DEFS } from '../cards';
+import { CARD_DEFS, getCardImage, NON_NAUGHTY_IMAGE, NON_NICE_IMAGE, ROLE_DEFS } from '../cards';
 import { COLORS, FONTS } from '../theme';
 import { BiteCardId, CardInstance, Role } from '../types';
 import { BiteTokenIcon, WoundTokenIcon } from './VictorianIcons';
@@ -31,6 +31,7 @@ export type StatusEffectType =
   | 'ghost_revived'
   | 'zombie_risen'
   | 'disintegration'
+  | 'non_reveal'
   | 'game_result';
 
 export interface StatusEffectEvent {
@@ -66,6 +67,7 @@ export interface StatusEffectEvent {
   zombieRole?: Role;
   zombieCauseCardId?: 'sigil' | 'infect';
   zombieCauseCardUid?: string | null;
+  nonStatus?: 'naughty' | 'nice';
   revealedName?: string;
   revealedCrest?: string;
   revealedRole?: Role;
@@ -272,6 +274,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
   const isGhostRevived = event.type === 'ghost_revived';
   const isZombieRisen = event.type === 'zombie_risen';
   const isDisintegration = event.type === 'disintegration';
+  const isNonReveal = event.type === 'non_reveal';
   const isGameResult = event.type === 'game_result';
   const isHolyWater = isRevealed && Boolean(event.holyWaterReveal);
 
@@ -283,6 +286,8 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
         : 'rgba(16, 4, 8, 0.96)'
     : isZombieRisen
     ? 'rgba(18, 22, 10, 0.95)'
+    : isNonReveal
+    ? 'rgba(6, 36, 40, 0.94)'
     : isDisintegration
     ? 'rgba(10, 26, 10, 0.94)'
     : isGhostRevived
@@ -331,6 +336,8 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       : event.isDraw
         ? '#9B8FA3'
         : '#8B1228'
+    : isNonReveal
+    ? '#2EE5E5'
     : isZombieRisen || isDisintegration
     ? '#8CB84A'
     : isGhostRevived
@@ -364,6 +371,8 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
       : event.isDraw
         ? '#D8DDE6'
         : '#D1455A'
+    : isNonReveal
+    ? '#7EF5F5'
     : isZombieRisen || isDisintegration
     ? '#B9E86F'
     : isGhostRevived
@@ -400,6 +409,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
         : 'YOU LOSE!'
     : isZombieRisen
     ? 'ZOMBIE RISEN!'
+    : isNonReveal
+    ? event.nonStatus === 'nice'
+      ? 'REVEALED: NICE!'
+      : 'REVEALED: NAUGHTY!'
     : isDisintegration
     ? 'DISINTEGRATION!'
     : isGhostRevived
@@ -458,6 +471,8 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
     ? event.resultTitle || (event.didWin ? 'Victory is yours!' : 'The night claimed your side.')
     : isZombieRisen
     ? `${event.actorCrest || ''} ${event.actorName || 'A player'} rose as a ZOMBIE on the Necromancer's team (${event.curedName || 'Sigil'})! Needs 4 wounds to kill.`
+    : isNonReveal
+    ? `${event.actorCrest || ''} ${event.actorName || 'A player'} revealed their Naughty or Nice card as ${event.nonStatus === 'nice' ? 'NICE' : 'NAUGHTY'}!`
     : isDisintegration
     ? `${event.actorName || 'A Zombie'} played Disintegration face-up on ${event.curedName || 'a player'}! (+3 preventable wounds; ${event.actorName || 'Zombie'} dies!)`
     : isGhostRevived
@@ -611,7 +626,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
             )}
             {isWound && <WoundTokenIcon size={156} />}
             {isBite && <BiteTokenIcon size={156} />}
-            {(isTurned || isHeal || isCure || isSlain || isRevealed || isRevRisen || isRevDamaged || isRemainsFound || isGhostRevived || isZombieRisen || isDisintegration || isGameResult) && (
+            {(isTurned || isHeal || isCure || isSlain || isRevealed || isRevRisen || isRevDamaged || isRemainsFound || isGhostRevived || isZombieRisen || isDisintegration || isNonReveal || isGameResult) && (
               <View style={styles.cardVisualRow}>
                 {isRevDamaged && CARD_DEFS.daylight.fullCardImage && (
                   <View style={[styles.hwBadgeCard, { borderColor: '#F0CF6B' }]}>
@@ -649,6 +664,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                     isRevealed && { borderColor: COLORS.goldBright },
                     (isRevRisen || isRemainsFound) && { borderColor: '#7CE2A0' },
                     (isZombieRisen || isDisintegration) && { borderColor: '#8CB84A', backgroundColor: '#000000' },
+                    isNonReveal && { borderColor: '#2EE5E5', backgroundColor: '#000000' },
                     isGhostRevived && { borderColor: '#FFFFFF', backgroundColor: '#FFFFFF' },
                     isGameResult && { borderColor: event.didWin ? '#FFE28A' : '#D1455A', width: 170, height: 232 },
                     isHolyWater && { borderColor: '#9ED5FF', width: 158, height: 215 },
@@ -666,6 +682,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                         ? getCardImage(event.zombieCauseCardId || 'sigil', {
                             cardUid: event.zombieCauseCardUid || undefined,
                           }) || CARD_DEFS.sigil.fullCardImage
+                        : isNonReveal
+                        ? event.nonStatus === 'nice'
+                          ? NON_NICE_IMAGE
+                          : NON_NAUGHTY_IMAGE
                         : isDisintegration
                         ? CARD_DEFS.disintegration.fullCardImage
                         : isGhostRevived

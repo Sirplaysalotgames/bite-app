@@ -13,6 +13,7 @@ import {
   CARD_DEFS,
   getCardImage,
   GHOST_CARD_BACK_IMAGE,
+  KRAMPUS_CARD_BACK_IMAGE,
   REVENANT_CARD_BACK_IMAGE,
   ZOMBIE_CARD_BACK_IMAGE,
 } from '../cards';
@@ -27,6 +28,7 @@ interface GameCardProps {
   isRevenantDeck?: boolean;
   isGhostDeck?: boolean;
   isZombieDeck?: boolean;
+  isKrampusDeck?: boolean;
   size?: 'hand' | 'mini';
   faceDown?: boolean;
   selected?: boolean;
@@ -47,6 +49,7 @@ export function GameCard({
   isRevenantDeck = false,
   isGhostDeck = false,
   isZombieDeck = false,
+  isKrampusDeck = false,
   size = 'hand',
   faceDown = false,
   selected = false,
@@ -55,14 +58,22 @@ export function GameCard({
   onPress,
 }: GameCardProps) {
   const def = CARD_DEFS[cardId];
-  const resolvedImage = getCardImage(cardId, { isRevenantDeck, isGhostDeck, isZombieDeck, cardUid });
+  const resolvedImage = getCardImage(cardId, {
+    isRevenantDeck,
+    isGhostDeck,
+    isZombieDeck,
+    isKrampusDeck,
+    cardUid,
+  });
   const backImg = isGhostDeck
     ? GHOST_CARD_BACK_IMAGE
-    : isZombieDeck
-      ? ZOMBIE_CARD_BACK_IMAGE
-      : isRevenantDeck
-        ? REVENANT_CARD_BACK_IMAGE
-        : CARD_BACK_IMAGE;
+    : isKrampusDeck
+      ? KRAMPUS_CARD_BACK_IMAGE
+      : isZombieDeck
+        ? ZOMBIE_CARD_BACK_IMAGE
+        : isRevenantDeck
+          ? REVENANT_CARD_BACK_IMAGE
+          : CARD_BACK_IMAGE;
   const dims = SIZE_MAP[size];
   const isMini = size === 'mini';
 
@@ -111,11 +122,13 @@ export function GameCard({
               borderRadius: isMini ? 5 : 10,
               backgroundColor: isGhostDeck
                 ? '#FFFFFF'
-                : isZombieDeck
-                  ? '#000000'
-                  : isRevenantDeck
-                    ? '#023401'
-                    : '#3A0308',
+                : isKrampusDeck
+                  ? '#063318'
+                  : isZombieDeck
+                    ? '#000000'
+                    : isRevenantDeck
+                      ? '#023401'
+                      : '#3A0308',
             },
           ]}
         >

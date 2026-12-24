@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { CARD_BACK_IMAGE, GHOST_CARD_BACK_IMAGE, REVENANT_CARD_BACK_IMAGE, ZOMBIE_CARD_BACK_IMAGE } from '../cards';
+import { CARD_BACK_IMAGE, GHOST_CARD_BACK_IMAGE, KRAMPUS_CARD_BACK_IMAGE, REVENANT_CARD_BACK_IMAGE, ZOMBIE_CARD_BACK_IMAGE } from '../cards';
 import { COLORS, FONTS } from '../theme';
 import { playCardFlick } from '../utils/sfx';
 
@@ -28,6 +28,7 @@ interface CardPhaseAnimationProps {
   isRevenantDeck?: boolean;
   isGhostDeck?: boolean;
   isZombieDeck?: boolean;
+  isKrampusDeck?: boolean;
   onFinished: () => void;
 }
 
@@ -36,23 +37,28 @@ export function CardPhaseAnimation({
   isRevenantDeck = false,
   isGhostDeck = false,
   isZombieDeck = false,
+  isKrampusDeck = false,
   onFinished,
 }: CardPhaseAnimationProps) {
-  // Ghost ALWAYS takes priority over Zombie/Revenant (a dead Zombie who became a Ghost uses the white Ghost Deck!)
+  // Ghost ALWAYS takes priority over Krampus/Zombie/Revenant (a dead player who became a Ghost uses the white Ghost Deck!)
   const cardBack = isGhostDeck
     ? GHOST_CARD_BACK_IMAGE
-    : isZombieDeck
-      ? ZOMBIE_CARD_BACK_IMAGE
-      : isRevenantDeck
-        ? REVENANT_CARD_BACK_IMAGE
-        : CARD_BACK_IMAGE;
+    : isKrampusDeck
+      ? KRAMPUS_CARD_BACK_IMAGE
+      : isZombieDeck
+        ? ZOMBIE_CARD_BACK_IMAGE
+        : isRevenantDeck
+          ? REVENANT_CARD_BACK_IMAGE
+          : CARD_BACK_IMAGE;
   const cardBackStyle = isGhostDeck
     ? styles.cardWrapGhost
-    : isZombieDeck
-      ? styles.cardWrapZombie
-      : isRevenantDeck
-        ? styles.cardWrapRevenant
-        : styles.cardWrap;
+    : isKrampusDeck
+      ? styles.cardWrapKrampus
+      : isZombieDeck
+        ? styles.cardWrapZombie
+        : isRevenantDeck
+          ? styles.cardWrapRevenant
+          : styles.cardWrap;
   const bgOpacity = useRef(new Animated.Value(0)).current;
   const c0 = useRef(new Animated.Value(0)).current;
   const c1 = useRef(new Animated.Value(0)).current;
@@ -415,6 +421,16 @@ const styles = StyleSheet.create({
     borderWidth: 1.8,
     borderColor: '#D98E2B',
     backgroundColor: '#000000',
+    overflow: 'hidden',
+  },
+  cardWrapKrampus: {
+    position: 'absolute',
+    width: 112,
+    height: 153,
+    borderRadius: 11,
+    borderWidth: 1.8,
+    borderColor: '#CC2936',
+    backgroundColor: '#063318',
     overflow: 'hidden',
   },
   cardImg: {
