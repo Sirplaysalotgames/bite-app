@@ -12,17 +12,23 @@ import {
   CANDY_CANE_STAKE_WOUNDS,
   KRAMPUS_KILL_WOUNDS,
   createKrampusDeck,
+  createWerewolfDeck,
   createZombieDeck,
+  getHybridKillWoundThreshold,
   getMortalLethalThreshold,
   getMaxPlayers,
   getNiceCount,
   getRoleDistribution,
   getTeamNow,
+  getWolfKillWoundThreshold,
+  isHybrid,
   isKrampus,
   isMortalNow,
   isRisenRevenant,
+  isTransformedWolf,
   isTurnedHunter,
   isVampireNow,
+  isWolfNow,
   isZombie,
   makeRemainsCard,
   shuffle,
@@ -94,6 +100,11 @@ export class GameManager {
       revenantFinalDead: false,
       isZombie: false,
       isGhost: false,
+      wolfTransformed: false,
+      isHybrid: false,
+      hybridDeckChoice: 'both',
+      knownWolfAllyIds: [],
+      roleKnownToWolves: false,
       nonStatus: null, // 'naughty' | 'nice' | null (Krampus Expansion)
       nonRevealed: false,
       nonKnownToKrampus: false,
@@ -155,6 +166,9 @@ export class GameManager {
       krampusEnabled: false,
       krampusDeck: [],
       krampusDiscard: [],
+      werewolfEnabled: false,
+      werewolfDeck: [],
+      werewolfDiscard: [],
       pendingDaylightPlayerId: null,
       daylightActive: false,
       daylightDecidedIds: [],
@@ -176,6 +190,8 @@ export class GameManager {
       roundDisintegrationNotices: [],
       roundKrampusNotices: [],
       roundNonRevealNotices: [],
+      roundWolfTransformNotices: [],
+      roundHybridNotices: [],
       pendingDisintegrationSenders: [],
       revenantWon: false,
       pendingAttacks: null,
@@ -204,20 +220,42 @@ export class GameManager {
 
   drawOne(room) {
     if (room.deck.length === 0) {
-      // Defensive isolation: never allow rev_, ghost_, zmb_, or krm_ cards into the main deck!
+      // Defensive isolation: never allow rev_, ghost_, zmb_, krm_, or wolf_ cards into the main deck!
       const cleanMain = room.discard.filter((c) => {
         const u = String(c?.uid || '');
-        return !u.startsWith('rev_') && !u.startsWith('ghost_') && !u.startsWith('zmb_') && !u.startsWith('krm_');
+        return (
+          !u.startsWith('rev_') &&
+          !u.startsWith('ghost_') &&
+          !u.startsWith('zmb_') &&
+          !u.startsWith('krm_') &&
+          !u.startsWith('wolf_')
+        );
       });
       if (cleanMain.length > 0) {
         room.deck = shuffle(cleanMain);
         room.discard = [];
       } else {
         room.discard = [];
-        room.deck = createMainDeck(room.revenantEnabled, room.necromancerEnabled);
+        room.deck = createMainDeck(
+          room.revenantEnabled,
+          room.necromancerEnabled,
+          room.werewolfEnabled
+        );
       }
     }
     return room.deck.pop();
+  }
+
+  drawOneWerewolf(room) {
+    if (room.werewolfDeck.length === 0) {
+      if (room.werewolfDiscard.length > 0) {
+        room.werewolfDeck = shuffle(room.werewolfDiscard);
+        room.werewolfDiscard = [];
+      } else {
+        room.werewolfDeck = createWerewolfDeck();
+      }
+    }
+    return room.werewolfDeck.pop();
   }
 
   drawOneKrampus(room) {
@@ -416,6 +454,18 @@ export class GameManager {
       return this.drawOneKrampus(room);
     }
 
+    // Hybrids follow their chosen deck mix ('wolf' | 'main' | default 'both' -> main here, mixed in beginSelectionPick1)
+    if (isHybrid(player)) {
+      return player.hybridDeckChoice === 'wolf'
+        ? this.drawOneWerewolf(room)
+        : this.drawOne(room);
+    }
+
+    // Transformed Werewolves draw from the blue Werewolf Deck!
+    if (isTransformedWolf(player)) {
+      return this.drawOneWerewolf(room);
+    }
+
     // Risen Revenant draws from the Revenant Deck (handles immediate Reburial!)
     if (isRisenRevenant(player)) {
       for (let guard = 0; guard < 12; guard++) {
@@ -467,6 +517,8 @@ export class GameManager {
       room.zombieDiscard.push({ uid: card.uid, cardId: card.cardId });
     } else if (String(card.uid || '').startsWith('krm_')) {
       room.krampusDiscard.push({ uid: card.uid, cardId: card.cardId });
+    } else if (String(card.uid || '').startsWith('wolf_')) {
+      room.werewolfDiscard.push({ uid: card.uid, cardId: card.cardId });
     } else {
       this.discardCard(room, card);
     }
@@ -483,6 +535,8 @@ export class GameManager {
       room.zombieDiscard.push({ uid: card.uid, cardId: card.cardId });
     } else if (uid.startsWith('krm_')) {
       room.krampusDiscard.push({ uid: card.uid, cardId: card.cardId });
+    } else if (uid.startsWith('wolf_')) {
+      room.werewolfDiscard.push({ uid: card.uid, cardId: card.cardId });
     } else {
       room.discard.push({ uid: card.uid, cardId: card.cardId });
     }
@@ -507,7 +561,12 @@ export class GameManager {
     }
 
     if (room.phase !== 'lobby') return { error: 'This game of Bite has already begun.' };
-    const maxPlayers = getMaxPlayers(room.revenantEnabled, room.necromancerEnabled, room.krampusEnabled);
+    const maxPlayers = getMaxPlayers(
+      room.revenantEnabled,
+      room.necromancerEnabled,
+      room.krampusEnabled,
+      room.werewolfEnabled
+    );
     if (room.players.length >= maxPlayers) {
       return { error: `Room is full (maximum ${maxPlayers} players).` };
     }
@@ -582,7 +641,12 @@ export class GameManager {
     if (!room) return { error: 'Room not found.' };
     if (room.hostId !== requesterId) return { error: 'Only the host may summon AI guests.' };
     if (room.phase !== 'lobby') return { error: 'Cannot add guests mid-game.' };
-    const maxPlayers = getMaxPlayers(room.revenantEnabled, room.necromancerEnabled, room.krampusEnabled);
+    const maxPlayers = getMaxPlayers(
+      room.revenantEnabled,
+      room.necromancerEnabled,
+      room.krampusEnabled,
+      room.werewolfEnabled
+    );
     if (room.players.length >= maxPlayers) {
       return { error: `Room is full (${maxPlayers} players max).` };
     }
@@ -630,7 +694,7 @@ export class GameManager {
   setExpansion(
     code,
     requesterId,
-    { revenantEnabled, ghostEnabled, necromancerEnabled, krampusEnabled }
+    { revenantEnabled, ghostEnabled, necromancerEnabled, krampusEnabled, werewolfEnabled }
   ) {
     const room = this.rooms.get(code);
     if (!room) return { error: 'Room not found.' };
@@ -639,10 +703,11 @@ export class GameManager {
     const nextRev = typeof revenantEnabled === 'boolean' ? revenantEnabled : room.revenantEnabled;
     const nextNec = typeof necromancerEnabled === 'boolean' ? necromancerEnabled : room.necromancerEnabled;
     const nextKrm = typeof krampusEnabled === 'boolean' ? krampusEnabled : room.krampusEnabled;
+    const nextWolf = typeof werewolfEnabled === 'boolean' ? werewolfEnabled : room.werewolfEnabled;
     if (nextRev && nextNec && room.players.length < 4) {
       return { error: 'Revenant and Necromancer require at least 4 players together.' };
     }
-    const nextMax = getMaxPlayers(nextRev, nextNec, nextKrm);
+    const nextMax = getMaxPlayers(nextRev, nextNec, nextKrm, nextWolf);
     if (room.players.length > nextMax) {
       return { error: `Cannot disable expansion with ${room.players.length} players in room (max ${nextMax}). Remove extra players first.` };
     }
@@ -650,6 +715,7 @@ export class GameManager {
     if (typeof ghostEnabled === 'boolean') room.ghostEnabled = ghostEnabled;
     if (typeof necromancerEnabled === 'boolean') room.necromancerEnabled = necromancerEnabled;
     if (typeof krampusEnabled === 'boolean') room.krampusEnabled = krampusEnabled;
+    if (typeof werewolfEnabled === 'boolean') room.werewolfEnabled = werewolfEnabled;
     room.updatedAt = Date.now();
     this.emit(room);
     return { ok: true };
@@ -668,7 +734,12 @@ export class GameManager {
     if (room.players.length < MIN_PLAYERS) {
       return { error: `Bite requires at least ${MIN_PLAYERS} players.` };
     }
-    const maxPlayers = getMaxPlayers(room.revenantEnabled, room.necromancerEnabled, room.krampusEnabled);
+    const maxPlayers = getMaxPlayers(
+      room.revenantEnabled,
+      room.necromancerEnabled,
+      room.krampusEnabled,
+      room.werewolfEnabled
+    );
     if (room.players.length > maxPlayers) {
       return { error: `Bite supports at most ${maxPlayers} players with these expansions.` };
     }
@@ -681,10 +752,11 @@ export class GameManager {
       room.players.length,
       room.revenantEnabled,
       room.necromancerEnabled,
-      room.krampusEnabled
+      room.krampusEnabled,
+      room.werewolfEnabled
     );
 
-    room.deck = createMainDeck(room.revenantEnabled, room.necromancerEnabled);
+    room.deck = createMainDeck(room.revenantEnabled, room.necromancerEnabled, room.werewolfEnabled);
     room.discard = [];
     room.revenantDeck = room.revenantEnabled ? createRevenantDeck() : [];
     room.revenantDiscard = [];
@@ -694,6 +766,8 @@ export class GameManager {
     room.zombieDiscard = [];
     room.krampusDeck = room.krampusEnabled ? createKrampusDeck() : [];
     room.krampusDiscard = [];
+    room.werewolfDeck = room.werewolfEnabled ? createWerewolfDeck() : [];
+    room.werewolfDiscard = [];
     room.pendingDaylightPlayerId = null;
     room.revenantWon = false;
     room.round = 1;
@@ -708,6 +782,11 @@ export class GameManager {
       p.revenantFinalDead = false;
       p.isZombie = false;
       p.isGhost = false;
+      p.wolfTransformed = false;
+      p.isHybrid = false;
+      p.hybridDeckChoice = 'both';
+      p.knownWolfAllyIds = [];
+      p.roleKnownToWolves = false;
       p.nonStatus = null;
       p.nonRevealed = false;
       p.nonKnownToKrampus = false;
@@ -748,6 +827,14 @@ export class GameManager {
     for (const v of origVamps) {
       v.knownAllyIds = origVamps
         .filter((other) => other.id !== v.id)
+        .map((other) => other.id);
+    }
+
+    // Werewolf Expansion: Alpha Werewolves identify each other at setup!
+    const alphaWolves = room.players.filter((pl) => pl.role === 'werewolf');
+    for (const w of alphaWolves) {
+      w.knownWolfAllyIds = alphaWolves
+        .filter((other) => other.id !== w.id)
         .map((other) => other.id);
     }
 
@@ -792,6 +879,8 @@ export class GameManager {
     room.roundDisintegrationNotices = [];
     room.roundKrampusNotices = [];
     room.roundNonRevealNotices = [];
+    room.roundWolfTransformNotices = [];
+    room.roundHybridNotices = [];
     room.pendingDisintegrationSenders = [];
     room.pendingDaylightPlayerId = null;
     room.pendingPrompts = [];
@@ -1034,11 +1123,22 @@ export class GameManager {
       p.pendingDraftUid = null;
       p.chosenCards = [];
       if (p.alive && !p.knockedOut) {
-        p.hand = [
-          this.drawForPlayer(room, p),
-          this.drawForPlayer(room, p),
-          this.drawForPlayer(room, p),
-        ];
+        if (isHybrid(p)) {
+          if (p.hybridDeckChoice === 'wolf') {
+            p.hand = [this.drawOneWerewolf(room), this.drawOneWerewolf(room), this.drawOneWerewolf(room)];
+          } else if (p.hybridDeckChoice === 'main') {
+            p.hand = [this.drawOne(room), this.drawOne(room), this.drawOne(room)];
+          } else {
+            // Default 'both': 2 from main + 1 from werewolf deck!
+            p.hand = [this.drawOne(room), this.drawOne(room), this.drawOneWerewolf(room)];
+          }
+        } else {
+          p.hand = [
+            this.drawForPlayer(room, p),
+            this.drawForPlayer(room, p),
+            this.drawForPlayer(room, p),
+          ];
+        }
       } else if (room.ghostEnabled && p.isGhost && !p.alive && p.role !== 'revenant') {
         // Ghost Expansion: draw 2 from Ghost Deck, keep 1 to play, discard 2nd (no passing!)
         p.hand = [this.drawOneGhost(room), this.drawOneGhost(room)];
@@ -1129,7 +1229,7 @@ export class GameManager {
     this.clearTurnTimeout(room);
     const livingActive = room.players.filter((p) => p.alive && !p.knockedOut);
     const mainLiving = livingActive.filter(
-      (p) => !isRisenRevenant(p) && !isZombie(p) && !isKrampus(p)
+      (p) => !isRisenRevenant(p) && !isZombie(p) && !isKrampus(p) && !isTransformedWolf(p) && !isHybrid(p)
     );
     const remainingHands = [];
 
@@ -1149,8 +1249,34 @@ export class GameManager {
       mainLiving[targetIdx].hand = remainingHands[i];
     }
 
-    // Risen Revenant, Zombies, & Krampus keep 1 from their own deck hand without passing into main ring!
-    for (const solo of livingActive.filter((p) => isRisenRevenant(p) || isZombie(p) || isKrampus(p))) {
+    // Transformed Werewolves pass 2 left ONLY among themselves (solo wolf keeps without passing!)
+    const wolfRing = livingActive.filter((p) => isTransformedWolf(p) && !isHybrid(p) && !isZombie(p));
+    if (wolfRing.length >= 2) {
+      const wolfRem = [];
+      for (const w of wolfRing) {
+        const idx = w.hand.findIndex((c) => c.uid === w.pendingDraftUid);
+        const safeIdx = idx >= 0 ? idx : 0;
+        const [kept] = w.hand.splice(safeIdx, 1);
+        if (kept) w.chosenCards.push(kept);
+        w.pendingDraftUid = null;
+        wolfRem.push(w.hand);
+      }
+      for (let i = 0; i < wolfRing.length; i++) {
+        wolfRing[(i + 1) % wolfRing.length].hand = wolfRem[i];
+      }
+    } else if (wolfRing.length === 1) {
+      const w = wolfRing[0];
+      const idx = w.hand.findIndex((c) => c.uid === w.pendingDraftUid);
+      const safeIdx = idx >= 0 ? idx : 0;
+      const [kept] = w.hand.splice(safeIdx, 1);
+      if (kept) w.chosenCards.push(kept);
+      w.pendingDraftUid = null;
+    }
+
+    // Risen Revenant, Zombies, Krampus, & Hybrids keep 1 from their own hand without passing!
+    for (const solo of livingActive.filter(
+      (p) => isRisenRevenant(p) || isZombie(p) || isKrampus(p) || isHybrid(p)
+    )) {
       const idx = solo.hand.findIndex((c) => c.uid === solo.pendingDraftUid);
       const safeIdx = idx >= 0 ? idx : 0;
       const [kept] = solo.hand.splice(safeIdx, 1);
@@ -1598,6 +1724,84 @@ export class GameManager {
     return true;
   }
 
+  useWolfsbaneRemoveVenom(code, playerId) {
+    const room = this.rooms.get(code);
+    if (!room || room.phase === 'lobby' || room.phase === 'game_over') {
+      return { error: 'Cannot use Wolfsbane right now.' };
+    }
+    const p = room.players.find((pl) => pl.id === playerId && pl.alive && !pl.knockedOut);
+    if (!p) return { error: 'Player not found.' };
+    const venomIdx = p.keepUp.findIndex((c) => c.cardId === 'wolf_venom');
+    if (venomIdx < 0) return { error: 'You do not have Wolf Venom.' };
+    const wb = removeKeepDownByType(p, 'wolfsbane');
+    if (!wb) return { error: 'You do not hold a Wolfsbane card.' };
+    const [removedVenom] = p.keepUp.splice(venomIdx, 1);
+    this.discardCard(room, wb);
+    this.discardCardForPlayer(room, null, removedVenom);
+    room.roundEvents.push(`🌸 ${p.name} used Wolfsbane to remove Wolf Venom!`);
+    room.updatedAt = Date.now();
+    this.emit(room);
+    return { ok: true };
+  }
+
+  setHybridDeckChoice(code, playerId, choice) {
+    const room = this.rooms.get(code);
+    if (!room) return { error: 'Room not found.' };
+    const p = room.players.find((pl) => pl.id === playerId && pl.alive);
+    if (!p || !isHybrid(p)) return { error: 'Only Hybrids can choose their deck mix.' };
+    if (!['main', 'wolf', 'both'].includes(choice)) return { error: 'Invalid deck choice.' };
+    p.hybridDeckChoice = choice;
+    room.updatedAt = Date.now();
+    this.emit(room);
+    return { ok: true };
+  }
+
+  transformIntoWolf(room, p) {
+    p.wolfTransformed = true;
+    p.roleRevealed = true;
+    p.keepDown = p.keepDown.filter((c) => {
+      if (c.cardId === 'wolf_bite') {
+        this.discardCardForPlayer(room, null, c);
+        return false;
+      }
+      return true;
+    });
+    room.roundWolfTransformNotices.push({
+      playerId: p.id,
+      playerName: p.name,
+      crest: p.crest,
+      role: p.role,
+    });
+    room.roundEvents.push(
+      `🐺🌕 ${p.name} transformed into a WEREWOLF and now plays from the blue Werewolf Deck!`
+    );
+  }
+
+  becomeHybrid(room, p) {
+    p.isHybrid = true;
+    p.wolfTransformed = true;
+    p.roleRevealed = true;
+    p.turnedCount = 0;
+    p.turnedRevealed = false;
+    p.hybridDeckChoice = 'both';
+    p.keepDown = p.keepDown.filter((c) => {
+      if (c.cardId === 'wolf_bite' || c.cardId === 'turned') {
+        this.discardCardForPlayer(room, null, c);
+        return false;
+      }
+      return true;
+    });
+    room.roundHybridNotices.push({
+      playerId: p.id,
+      playerName: p.name,
+      crest: p.crest,
+      role: p.role,
+    });
+    room.roundEvents.push(
+      `🦇🐺 ${p.name} transformed into a HYBRID (Solo Team — kill ALL players! 5+ wnd [6+ Hunter] + Stake OR Revolver+Silver Bullet)!`
+    );
+  }
+
   useFruitCake(code, playerId) {
     const room = this.rooms.get(code);
     if (!room || room.phase === 'lobby' || room.phase === 'game_over') {
@@ -1608,7 +1812,7 @@ export class GameManager {
     const blocked =
       isRisenRevenant(p) ||
       Boolean(p.poisonedThisRound) ||
-      p.keepUp.some((c) => c.cardId === 'curse' || c.cardId === 'spoiled_nog');
+      p.keepUp.some((c) => c.cardId === 'curse' || c.cardId === 'spoiled_nog' || c.cardId === 'wolf_venom');
     if (blocked) return { error: 'You cannot heal right now (Cursed, Poisoned, or Spoiled Nog).' };
     if (p.wounds <= 0 && p.biteTokens <= 0) {
       return { error: 'You have no wounds or bites to remove.' };
@@ -1649,6 +1853,11 @@ export class GameManager {
         nogCleanseCount: 0,
         holyWaterHits: 0,
         candyCaneStakes: 0,
+        revolverHits: [],
+        eyeForAnEyeCount: 0,
+        wolfBiteCardsReceived: [],
+        fullMoonTriggered: false,
+        silverBellsLethal: false,
         protectCount: 0,
         turnedCardReceived: null,
         curedThisRound: false,
@@ -1751,8 +1960,54 @@ export class GameManager {
         case 'fruit_cake':
         case 'mob':
         case 'padding':
+        case 'silver_bullet':
+        case 'tough_skin':
+        case 'loyalty':
+        case 'wolfsbane':
         case 'vervain':
           target.keepDown.push(cardObj);
+          break;
+        case 'wolf_bite':
+          bucket.wolfBiteCardsReceived.push(cardObj);
+          break;
+        case 'wolf_venom':
+          target.keepUp.push(cardObj);
+          room.roundEvents.push(`🧪 ${target.name} is afflicted with Wolf Venom — no healing or defenses until Wolfsbane!`);
+          break;
+        case 'maul':
+          this.discardCardForPlayer(room, sender, cardObj);
+          bucket.wounds += 3;
+          break;
+        case 'eye_for_an_eye':
+          this.discardCardForPlayer(room, sender, cardObj);
+          bucket.eyeForAnEyeCount += 1;
+          break;
+        case 'full_moon':
+          this.discardCardForPlayer(room, sender, cardObj);
+          bucket.fullMoonTriggered = true;
+          room.roundEvents.push(`🌕 Full Moon shone on ${target.name}!`);
+          break;
+        case 'heightened_senses': {
+          this.discardCardForPlayer(room, sender, cardObj);
+          const opts = getDiscardableKeepDown(target).filter((c) => !c.revealed);
+          if (opts.length > 0 || !target.roleRevealed) {
+            room.pendingPrompts.push({
+              id: crypto.randomUUID(),
+              type: 'suspicion_flip',
+              playerId: target.id,
+              sourceCardUid: cardObj.uid,
+              title: 'Heightened Senses!',
+              subtitle: 'Flip 1 face-down card OR your Role card face-up.',
+              options: opts.map((c) => ({ uid: c.uid, cardId: c.cardId })),
+              canFlipRole: !target.roleRevealed,
+            });
+          }
+          break;
+        }
+        case 'vampiric_scent':
+          this.discardCardForPlayer(room, sender, cardObj);
+          target.roleKnownToWolves = true;
+          room.roundEvents.push(`👃 Vampiric Scent! ${target.name}'s role was revealed privately to every Werewolf!`);
           break;
         // ---- REVENANT EXPANSION KEEP DOWN ----
         case 'eclipse':
@@ -1990,6 +2245,17 @@ export class GameManager {
         case 'silver_bells':
           this.discardCardForPlayer(room, sender, cardObj);
           bucket.wounds += 1;
+          if (room.werewolfEnabled) {
+            if (isWolfNow(target) && target.wounds + 1 >= 4) {
+              bucket.silverBellsLethal = true;
+            } else if (
+              !target.wolfTransformed &&
+              !target.isHybrid &&
+              (target.role === 'werewolf' || target.keepDown.some((c) => c.cardId === 'wolf_bite'))
+            ) {
+              bucket.fullMoonTriggered = true;
+            }
+          }
           break;
         case 'possessed_gift': {
           target.keepUp.push(cardObj);
@@ -2326,6 +2592,17 @@ export class GameManager {
         // ---- 2ND ORDER: CURE ----
         case 'cure':
           bucket.curedThisRound = true;
+          // Cure removes Wolf Bite before transformation (never cures a transformed Werewolf!)
+          if (!target.wolfTransformed && target.keepDown.some((c) => c.cardId === 'wolf_bite')) {
+            target.keepDown = target.keepDown.filter((c) => {
+              if (c.cardId === 'wolf_bite') {
+                this.discardCardForPlayer(room, null, c);
+                return false;
+              }
+              return true;
+            });
+            room.roundEvents.push(`✨ Cure cleansed a Wolf Bite from ${target.name}!`);
+          }
           if (target.turnedCount > 0) {
             const kept = [];
             for (const c of target.keepDown) {
@@ -2579,6 +2856,59 @@ export class GameManager {
       return { ok: true };
     }
 
+    if (prompt.type === 'choose_eye_for_an_eye_target') {
+      const other = room.players.find(
+        (x) => x.id === choice?.targetId && x.alive && x.id !== player.id
+      );
+      if (other) {
+        const ob = room.pendingAttacks.get(other.id);
+        if (ob) ob.wounds += 1;
+        room.roundEvents.push(
+          `👁️ ${player.name} triggered Eye for an Eye — ${other.name} takes 1 wound!`
+        );
+      }
+      this.advanceResolutionPrompts(room);
+      return { ok: true };
+    }
+
+    if (prompt.type === 'choose_wolfsbane_block') {
+      const b = room.pendingAttacks.get(player.id);
+      if (!choice?.skip && choice?.cardUid && b && b.wolfBiteCardsReceived.length > 0) {
+        const removed = removeKeepDownByUid(player, choice.cardUid);
+        if (removed) {
+          this.discardCard(room, removed);
+          const blockedBite = b.wolfBiteCardsReceived.pop();
+          if (blockedBite) this.discardCardForPlayer(room, null, blockedBite);
+          room.roundEvents.push(`🌸 ${player.name} burned Wolfsbane to prevent a Wolf Bite!`);
+        }
+      }
+      this.advanceResolutionPrompts(room);
+      return { ok: true };
+    }
+
+    if (prompt.type === 'choose_loyalty_target') {
+      if (!choice?.skip && choice?.targetId) {
+        const other = room.players.find(
+          (x) => x.id === choice.targetId && x.alive && x.id !== player.id
+        );
+        const ob = other ? room.pendingAttacks.get(other.id) : null;
+        const mb = room.pendingAttacks.get(player.id);
+        if (other && ob && mb && ob.wounds > 0) {
+          const loy = removeKeepDownByType(player, 'loyalty');
+          if (loy) {
+            this.discardCardForPlayer(room, null, loy);
+            ob.wounds -= 1;
+            mb.wounds += 1;
+            room.roundEvents.push(
+              `🤝 ${player.name} used Loyalty to take 1 incoming Wound for ${other.name}!`
+            );
+          }
+        }
+      }
+      this.advanceResolutionPrompts(room);
+      return { ok: true };
+    }
+
     if (prompt.type === 'choose_christmas_spirit') {
       const b = room.pendingAttacks.get(player.id);
       if (choice?.choiceMode === 'reveal_non' && player.nonStatus && !player.nonRevealed) {
@@ -2763,8 +3093,21 @@ export class GameManager {
       const target = room.players.find((p) => p.id === choice?.targetId && p.alive);
       if (target) {
         const b = room.pendingAttacks.get(target.id);
-        if (b) b.wounds += 1;
-        room.roundEvents.push(`💥 ${player.name} fired Revolver at ${target.name} (+1 Wound).`);
+        let usedSilverBullet = false;
+        if (choice?.useSilverBullet) {
+          const sb = removeKeepDownByType(player, 'silver_bullet');
+          if (sb) {
+            this.discardCard(room, sb);
+            usedSilverBullet = true;
+          }
+        }
+        if (b) {
+          b.wounds += 1;
+          b.revolverHits.push({ shooterId: player.id, usedSilverBullet });
+        }
+        room.roundEvents.push(
+          `💥 ${player.name} fired Revolver${usedSilverBullet ? ' + Silver Bullet' : ''} at ${target.name} (+1 Wound).`
+        );
       }
     } else if (prompt.type === 'choose_crossbow_target') {
       const target = room.players.find((p) => p.id === choice?.targetId && p.alive);
@@ -2832,19 +3175,20 @@ export class GameManager {
             b.stakes -= 1;
             b.blockedStakes += 1;
             room.roundEvents.push(`🌫️ ${player.name} used Mist Form to evade a Stake!`);
-          } else if (removed.cardId === 'padding') {
+          } else if (removed.cardId === 'padding' || removed.cardId === 'tough_skin') {
+            const defName = removed.cardId === 'tough_skin' ? 'Tough Skin' : 'Padding';
             if (netWoundsBefore > 0) {
               b.wounds -= 1;
               b.blockedWounds += 1;
-              room.roundEvents.push(`🛡️ ${player.name} used Padding to block 1 Wound!`);
+              room.roundEvents.push(`🛡️ ${player.name} used ${defName} to block 1 Wound!`);
             } else if (b.stakes > 0 && !stakeIsLethal) {
               b.stakes -= 1;
               b.blockedWounds += 1;
-              room.roundEvents.push(`🛡️ ${player.name} used Padding to block a non-lethal Stake!`);
+              room.roundEvents.push(`🛡️ ${player.name} used ${defName} to block a non-lethal Stake!`);
             } else if (b.wounds > 0) {
               b.wounds -= 1;
               b.blockedWounds += 1;
-              room.roundEvents.push(`🛡️ ${player.name} used Padding to block 1 Wound!`);
+              room.roundEvents.push(`🛡️ ${player.name} used ${defName} to block 1 Wound!`);
             }
           } else if (removed.cardId === 'cross' && b.bites > 0) {
             b.bites -= 1;
@@ -3028,26 +3372,73 @@ export class GameManager {
 
     if (room.resolutionStage === 'weapons') {
       room.resolutionStage = 'protects';
-      for (const p of room.players.filter((x) => x.alive)) {
+      const allLiving = room.players.filter((x) => x.alive);
+      for (const p of allLiving) {
         const b = room.pendingAttacks.get(p.id);
-        if (!b || !b.protectCount) continue;
-        const candidates = room.players.filter((other) => {
-          if (!other.alive || other.id === p.id) return false;
+        if (!b) continue;
+        const candidates = allLiving.filter((other) => {
+          if (other.id === p.id) return false;
           const ob = room.pendingAttacks.get(other.id);
           return ob && ob.wounds > 0;
         });
-        for (let k = 0; k < b.protectCount; k++) {
-          if (candidates.length === 0) break;
+        if (b.protectCount > 0) {
+          for (let k = 0; k < b.protectCount; k++) {
+            if (candidates.length === 0) break;
+            room.pendingPrompts.push({
+              id: crypto.randomUUID(),
+              type: 'choose_protect_target',
+              playerId: p.id,
+              title: 'Protect!',
+              subtitle: 'Choose another player to take 1 of their incoming wounds this round.',
+              options: candidates.map((c) => ({ uid: c.id, cardId: 'protect', name: c.name })),
+            });
+          }
+          b.protectCount = 0;
+        }
+        // Loyalty (Werewolf deck Keep-Down): optionally take 1 wound for another player!
+        if (
+          p.keepDown.some((c) => c.cardId === 'loyalty') &&
+          !p.underTerror &&
+          !p.keepUp.some((c) => c.cardId === 'haunted' || c.cardId === 'wolf_venom') &&
+          candidates.length > 0
+        ) {
           room.pendingPrompts.push({
             id: crypto.randomUUID(),
-            type: 'choose_protect_target',
+            type: 'choose_loyalty_target',
             playerId: p.id,
-            title: 'Protect!',
-            subtitle: 'Choose another player to take 1 of their incoming wounds this round.',
-            options: candidates.map((c) => ({ uid: c.id, cardId: 'protect', name: c.name })),
+            title: 'Loyalty — Take Wound?',
+            subtitle: 'Discard Loyalty to take 1 incoming wound meant for another player?',
+            options: candidates.map((c) => ({ uid: c.id, cardId: 'loyalty', name: c.name })),
           });
         }
-        b.protectCount = 0;
+        // Eye for an Eye: if taking any wound this round, pick another living player to wound!
+        if (b.eyeForAnEyeCount > 0 && b.wounds > 0 && allLiving.some((pl) => pl.id !== p.id)) {
+          for (let e = 0; e < b.eyeForAnEyeCount; e++) {
+            room.pendingPrompts.push({
+              id: crypto.randomUUID(),
+              type: 'choose_eye_for_an_eye_target',
+              playerId: p.id,
+              title: 'Eye for an Eye!',
+              subtitle: 'You took a wound this round — choose another player to take 1 wound!',
+            });
+          }
+          b.eyeForAnEyeCount = 0;
+        }
+      }
+      // Also trigger Wolfsbane prompt for players receiving Wolf Bite!
+      for (const p of room.players.filter((x) => x.alive)) {
+        const b = room.pendingAttacks.get(p.id);
+        const wbs = p.keepDown.filter((c) => c.cardId === 'wolfsbane');
+        if (b && Array.isArray(b.wolfBiteCardsReceived) && b.wolfBiteCardsReceived.length > 0 && wbs.length > 0 && !p.underTerror) {
+          room.pendingPrompts.push({
+            id: crypto.randomUUID(),
+            type: 'choose_wolfsbane_block',
+            playerId: p.id,
+            title: 'Wolf Bite Incoming!',
+            subtitle: 'Discard Wolfsbane to prevent this Wolf Bite?',
+            options: wbs.map((c) => ({ uid: c.uid, cardId: 'wolfsbane' })),
+          });
+        }
       }
       if (room.pendingPrompts.length > 0) {
         room.phase = 'resolving_choices';
@@ -3107,7 +3498,7 @@ export class GameManager {
         const isCursed =
           isRisenRevenant(p) ||
           Boolean(p.poisonedThisRound) ||
-          p.keepUp.some((c) => c.cardId === 'curse' || c.cardId === 'spoiled_nog');
+          p.keepUp.some((c) => c.cardId === 'curse' || c.cardId === 'spoiled_nog' || c.cardId === 'wolf_venom');
         const totalHeals = isCursed
           ? 0
           : b.healInstants + b.peaceCount + (b.regenerateInstants || 0) * 2;
@@ -3195,7 +3586,9 @@ export class GameManager {
     }
 
     const hasSpoiledNog = p.keepUp.some((c) => c.cardId === 'spoiled_nog');
-    const hardCursed = p.keepUp.some((c) => c.cardId === 'curse') || Boolean(p.poisonedThisRound);
+    const hardCursed =
+      p.keepUp.some((c) => c.cardId === 'curse' || c.cardId === 'wolf_venom') ||
+      Boolean(p.poisonedThisRound);
     const isCursed = hardCursed || hasSpoiledNog;
 
     let netWounds = b.wounds;
@@ -3282,39 +3675,83 @@ export class GameManager {
     // Apply Bites BEFORE Turned check
     p.biteTokens += netBites;
 
-    // Evaluate Turned card received this round:
+    // Store any unblocked Wolf Bite cards received this round!
+    if (b.wolfBiteCardsReceived && b.wolfBiteCardsReceived.length > 0) {
+      for (const wb of b.wolfBiteCardsReceived) {
+        if (!p.keepDown.some((c) => c.cardId === 'wolf_bite')) {
+          p.keepDown.push(wb);
+        } else {
+          this.discardCardForPlayer(room, null, wb);
+        }
+      }
+      b.wolfBiteCardsReceived = [];
+    }
+
+    // Evaluate Turned card + Full Moon transformation together (same-round BOTH => HYBRID!!):
     // - Cure + Turned same round => Cure wins (notify ONLY if Turned would actually have turned them!)
     // - Player MUST have begun the round with >= 1 Bite token (b.bitesBefore > 0)
     //   AND still have >= 1 Bite token (not healed away this round) to be Turned!
-    // - Necromancer, Zombies, and Revenant cannot be turned into Vampires!
-    // - Player may hold at most 1 Turned card face-down at a time.
-    if (b.turnedCardReceived) {
-      const wouldActuallyTurn =
-        b.bitesBefore > 0 &&
-        p.biteTokens > 0 &&
-        p.role !== 'vampire' &&
-        p.role !== 'necromancer' &&
-        p.role !== 'revenant' &&
-        p.role !== 'krampus' &&
-        !p.isZombie &&
-        p.turnedCount === 0 &&
-        !p.keepDown.some((c) => c.cardId === 'turned');
+    // - Necromancer, Zombies, Revenant, Krampus, & Werewolves cannot be turned into Vampires!
+    // - Vampires cannot be transformed into Werewolves!
+    const canWolfTransformNow =
+      Boolean(b.fullMoonTriggered) &&
+      !p.wolfTransformed &&
+      !p.isHybrid &&
+      !p.isZombie &&
+      p.role !== 'necromancer' &&
+      p.role !== 'krampus' &&
+      p.role !== 'revenant' &&
+      p.role !== 'vampire' &&
+      p.turnedCount === 0 &&
+      (p.role === 'werewolf' || p.keepDown.some((c) => c.cardId === 'wolf_bite'));
 
-      if (b.curedThisRound && wouldActuallyTurn) {
-        this.discardCard(room, b.turnedCardReceived);
-        room.roundCuredNotices.push({
-          playerId: p.id,
-          playerName: p.name,
-          crest: p.crest,
-          wasOriginal: false,
-          nullifiedTurned: true,
-        });
-        room.roundEvents.push(`✨ Cure nullified a Turned card played on ${p.name}!`);
-      } else if (!b.curedThisRound && wouldActuallyTurn) {
-        p.keepDown.push(b.turnedCardReceived);
-        p.turnedCount = 1;
-      } else {
-        this.discardCard(room, b.turnedCardReceived);
+    const wouldActuallyTurn =
+      Boolean(b.turnedCardReceived) &&
+      b.bitesBefore > 0 &&
+      p.biteTokens > 0 &&
+      p.role !== 'vampire' &&
+      p.role !== 'necromancer' &&
+      p.role !== 'revenant' &&
+      p.role !== 'krampus' &&
+      !isWolfNow(p) &&
+      !p.isHybrid &&
+      !p.isZombie &&
+      p.turnedCount === 0 &&
+      !p.keepDown.some((c) => c.cardId === 'turned');
+
+    // Special rule: Vampire Turn + Werewolf Transform on the SAME round => HYBRID!
+    const sameRoundHybrid =
+      !b.curedThisRound &&
+      Boolean(b.turnedCardReceived) &&
+      b.bitesBefore > 0 &&
+      p.biteTokens > 0 &&
+      canWolfTransformNow &&
+      p.role !== 'werewolf';
+
+    if (sameRoundHybrid) {
+      this.discardCard(room, b.turnedCardReceived);
+      this.becomeHybrid(room, p);
+    } else {
+      if (canWolfTransformNow) {
+        this.transformIntoWolf(room, p);
+      }
+      if (b.turnedCardReceived) {
+        if (b.curedThisRound && wouldActuallyTurn) {
+          this.discardCard(room, b.turnedCardReceived);
+          room.roundCuredNotices.push({
+            playerId: p.id,
+            playerName: p.name,
+            crest: p.crest,
+            wasOriginal: false,
+            nullifiedTurned: true,
+          });
+          room.roundEvents.push(`✨ Cure nullified a Turned card played on ${p.name}!`);
+        } else if (!b.curedThisRound && wouldActuallyTurn) {
+          p.keepDown.push(b.turnedCardReceived);
+          p.turnedCount = 1;
+        } else {
+          this.discardCard(room, b.turnedCardReceived);
+        }
       }
     }
 
@@ -3499,9 +3936,35 @@ export class GameManager {
       // ("A stake received on the same turn as the third wound counts as a STAKE.")
       let stakedVamp = false;
       for (let s = 0; s < netStakes; s++) {
-        const res = applyStakeDamage(p);
-        if (res.died) died = true;
-        if (res.stakedVampire) stakedVamp = true;
+        if (isHybrid(p) && p.wounds >= getHybridKillWoundThreshold(p)) {
+          p.wounds += 1;
+          died = true;
+          stakedVamp = true;
+        } else {
+          const res = applyStakeDamage(p);
+          if (res.died) died = true;
+          if (res.stakedVampire) stakedVamp = true;
+        }
+      }
+
+      // Werewolf & Hybrid Silver Bullet Revolver kill checks!
+      if (b.revolverHits && b.revolverHits.length > 0) {
+        const hasSilverShot = b.revolverHits.some((h) => h.usedSilverBullet);
+        if (hasSilverShot) {
+          if (isHybrid(p) && p.wounds >= getHybridKillWoundThreshold(p)) {
+            died = true;
+            room.roundEvents.push(`🔫 Hybrid ${p.name} was felled by Revolver + Silver Bullet!`);
+          } else if (isWolfNow(p) && p.wounds >= getWolfKillWoundThreshold(p)) {
+            died = true;
+            room.roundEvents.push(`🔫 Werewolf ${p.name} was felled by Revolver + Silver Bullet!`);
+          }
+        }
+      }
+
+      // Krampus Silver Bells lethal check against Werewolves at 4+ wounds!
+      if (b.silverBellsLethal && isWolfNow(p)) {
+        died = true;
+        room.roundEvents.push(`🔔 Silver Bells slew Werewolf ${p.name} at 4+ wounds!`);
       }
 
       // Krampus Candy Cane Stake: 1 Wound OR kills Vampire at 4+ wounds!
@@ -3647,10 +4110,13 @@ export class GameManager {
     // - Other Vampires do NOT learn that a Turned Hunter is a Hunter (they appear as a Vampire ally).
     let vampireCheckMessage = null;
     let zombieCheckMessage = null;
+    let wolfCheckMessage = null;
     if (
       newlyEliminated.length > 0 ||
       room.roundRevenantRisenNotices.length > 0 ||
-      room.roundZombieNotices.length > 0
+      room.roundZombieNotices.length > 0 ||
+      room.roundWolfTransformNotices.length > 0 ||
+      room.roundHybridNotices.length > 0
     ) {
       vampireCheckMessage = runVampireCheckSummary(room.players);
       const eyesOpenVampires = room.players.filter((pl) => isVampireNow(pl));
@@ -3680,6 +4146,23 @@ export class GameManager {
             'Zombie Check complete — the Necromancer revealed themselves to the Zombies.';
         }
       }
+
+      // Werewolf Expansion: Automated Wolf Check whenever a player dies or transforms!
+      if (room.werewolfEnabled) {
+        const wolfPack = room.players.filter((pl) => isWolfNow(pl));
+        for (const pl of room.players) {
+          if (isWolfNow(pl)) {
+            pl.knownWolfAllyIds = wolfPack
+              .filter((other) => other.id !== pl.id)
+              .map((other) => other.id);
+          } else {
+            pl.knownWolfAllyIds = [];
+          }
+        }
+        if (wolfPack.length > 0) {
+          wolfCheckMessage = 'Wolf Check complete — the Werewolf pack identified each other.';
+        }
+      }
     }
 
     room.lastRoundReport = {
@@ -3691,6 +4174,7 @@ export class GameManager {
       curedNotices: room.roundCuredNotices || [],
       vampireCheckMessage,
       zombieCheckMessage,
+      wolfCheckMessage,
     };
 
     const outcome = checkWinCondition(room.players, { revenantWon: Boolean(room.revenantWon) });
@@ -3704,6 +4188,8 @@ export class GameManager {
           crest: p.crest,
           role: p.role,
           isZombie: Boolean(p.isZombie),
+          wolfTransformed: Boolean(p.wolfTransformed),
+          isHybrid: Boolean(p.isHybrid),
           nonStatus: p.nonStatus || null,
           nonRevealed: Boolean(p.nonRevealed),
           turnedCount: p.turnedCount,
@@ -3900,36 +4386,55 @@ export class GameManager {
     const viewer = room.players.find((p) => p.id === viewerId);
     const living = room.players.filter((p) => p.alive && !p.knockedOut);
     const mainLiving = living.filter(
-      (p) => !isRisenRevenant(p) && !isZombie(p) && !isKrampus(p)
+      (p) => !isRisenRevenant(p) && !isZombie(p) && !isKrampus(p) && !isTransformedWolf(p) && !isHybrid(p)
+    );
+    const wolfRing = living.filter(
+      (p) => isTransformedWolf(p) && !isHybrid(p) && !isZombie(p)
     );
     const myMainIdx = mainLiving.findIndex((p) => p.id === viewerId);
+    const myWolfIdx = wolfRing.findIndex((p) => p.id === viewerId);
     const passLeftTarget =
       myMainIdx >= 0 && mainLiving.length > 1
         ? mainLiving[(myMainIdx + 1) % mainLiving.length]
-        : null;
+        : myWolfIdx >= 0 && wolfRing.length > 1
+          ? wolfRing[(myWolfIdx + 1) % wolfRing.length]
+          : null;
     const passFromRight =
       myMainIdx >= 0 && mainLiving.length > 1
         ? mainLiving[(myMainIdx - 1 + mainLiving.length) % mainLiving.length]
-        : null;
+        : myWolfIdx >= 0 && wolfRing.length > 1
+          ? wolfRing[(myWolfIdx - 1 + wolfRing.length) % wolfRing.length]
+          : null;
 
     const isGameOver = room.phase === 'game_over';
 
     // Frozen snapshot: updated ONLY at setup and after a player is slain & Vampire Check completes!
     const knownAllyIds = viewer ? [...(viewer.knownAllyIds || [])] : [];
+    const knownWolfAllyIds = viewer ? [...(viewer.knownWolfAllyIds || [])] : [];
     const knownNecromancerId = viewer?.knownNecromancerId || null;
+    const viewerIsWolf = Boolean(viewer && isWolfNow(viewer));
 
     const players = room.players.map((p) => {
       const isSelf = p.id === viewerId;
       const isAlly = knownAllyIds.includes(p.id);
+      const isWolfAlly = knownWolfAllyIds.includes(p.id);
+      const isScentedForWolf = Boolean(viewerIsWolf && p.roleKnownToWolves);
       const isKnownNecromancer = Boolean(knownNecromancerId && p.id === knownNecromancerId);
       const viewerIsKrampus = Boolean(viewer && isKrampus(viewer));
       const canSeeNon =
         isSelf || isGameOver || p.nonRevealed || (viewerIsKrampus && p.nonKnownToKrampus);
       const canSeeRole =
-        isSelf || isGameOver || !p.alive || p.roleRevealed || isAlly || isKnownNecromancer;
+        isSelf ||
+        isGameOver ||
+        !p.alive ||
+        p.roleRevealed ||
+        isAlly ||
+        isWolfAlly ||
+        isScentedForWolf ||
+        isKnownNecromancer;
       // CRITICAL: Never leak that a living, unrevealed Turned Hunter is a Hunter to other Vampires!
       // They appear disguised as a 'vampire' ally in the Vampire Check snapshot.
-      const disguisedAllyRole = isKnownNecromancer
+      const disguisedAllyRole = isKnownNecromancer || isWolfAlly || isScentedForWolf
         ? p.role
         : isAlly && !isSelf && !isGameOver && p.alive && !p.roleRevealed
           ? 'vampire'
@@ -3942,6 +4447,10 @@ export class GameManager {
         isHost: p.id === room.hostId,
         isSelf,
         isAlly,
+        isWolfAlly,
+        isWolf: isWolfNow(p),
+        wolfTransformed: Boolean(p.wolfTransformed),
+        isHybrid: isHybrid(p),
         isKnownNecromancer,
         connected: p.connected,
         alive: p.alive,
@@ -3990,6 +4499,8 @@ export class GameManager {
       zombieDeckRemaining: room.zombieDeck ? room.zombieDeck.length : 0,
       krampusEnabled: Boolean(room.krampusEnabled),
       krampusDeckRemaining: room.krampusDeck ? room.krampusDeck.length : 0,
+      werewolfEnabled: Boolean(room.werewolfEnabled),
+      werewolfDeckRemaining: room.werewolfDeck ? room.werewolfDeck.length : 0,
       daylightActive: room.daylightActive,
       roundPeaceCount: room.roundPeaceCount || 0,
       roundHolyWaterReveals: room.roundHolyWaterReveals || [],
@@ -4003,19 +4514,23 @@ export class GameManager {
       roundDisintegrationNotices: room.roundDisintegrationNotices || [],
       roundKrampusNotices: room.roundKrampusNotices || [],
       roundNonRevealNotices: room.roundNonRevealNotices || [],
+      roundWolfTransformNotices: room.roundWolfTransformNotices || [],
+      roundHybridNotices: room.roundHybridNotices || [],
       passLeftTargetName: passLeftTarget?.name || null,
       passFromName: passFromRight?.name || null,
       minPlayers: MIN_PLAYERS,
       maxPlayers: getMaxPlayers(
         Boolean(room.revenantEnabled),
         Boolean(room.necromancerEnabled),
-        Boolean(room.krampusEnabled)
+        Boolean(room.krampusEnabled),
+        Boolean(room.werewolfEnabled)
       ),
       roleDistribution: getRoleDistribution(
         room.players.length,
         Boolean(room.revenantEnabled),
         Boolean(room.necromancerEnabled),
-        Boolean(room.krampusEnabled)
+        Boolean(room.krampusEnabled),
+        Boolean(room.werewolfEnabled)
       ),
       turnTimerSeconds: room.turnTimerSeconds,
       turnDeadline: room.turnDeadline,
@@ -4026,6 +4541,11 @@ export class GameManager {
       myIsRisenRevenant: viewer ? isRisenRevenant(viewer) : false,
       myIsZombie: viewer ? isZombie(viewer) : false,
       myIsKrampus: viewer ? isKrampus(viewer) : false,
+      myIsWolf: viewer ? isWolfNow(viewer) : false,
+      myIsTransformedWolf: viewer ? isTransformedWolf(viewer) : false,
+      myIsHybrid: viewer ? isHybrid(viewer) : false,
+      myHybridDeckChoice: viewer ? viewer.hybridDeckChoice || 'both' : 'both',
+      myKnownWolfAllyIds: knownWolfAllyIds,
       myNonStatus: viewer ? viewer.nonStatus : null,
       myNonRevealed: viewer ? Boolean(viewer.nonRevealed) : false,
       myKnownNecromancerId: knownNecromancerId,

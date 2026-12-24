@@ -137,7 +137,7 @@ export function getEligibleDefenseCards(
   if (
     underTerror ||
     player.knockedOut ||
-    player.keepUp?.some((c) => c.cardId === 'haunted')
+    player.keepUp?.some((c) => c.cardId === 'haunted' || c.cardId === 'wolf_venom')
   ) {
     return [];
   }
@@ -146,7 +146,7 @@ export function getEligibleDefenseCards(
   const options = [];
   for (const c of player.keepDown) {
     if (c.cardId === 'bible' && (totalWoundLike > 0 || bites > 0)) options.push(c);
-    else if (c.cardId === 'padding' && totalWoundLike > 0) options.push(c);
+    else if ((c.cardId === 'padding' || c.cardId === 'tough_skin') && totalWoundLike > 0) options.push(c);
     else if (c.cardId === 'cross' && bites > 0) options.push(c);
     else if (c.cardId === 'mist_form' && totalStakeLike > 0 && !daylightActive) options.push(c);
   }
@@ -189,14 +189,16 @@ export function checkWinCondition(players, { revenantWon = false } = {}) {
   const nonRevLiving = living.filter((p) => !(p.role === 'revenant' && p.revenantRisen));
   const livingTurnedHunters = nonRevLiving.filter((p) => isTurnedHunter(p));
   const livingVampires = nonRevLiving.filter((p) => getTeamNow(p) === 'vampires');
+  const livingWolves = nonRevLiving.filter((p) => getTeamNow(p) === 'werewolves');
+  const livingHybrids = nonRevLiving.filter((p) => getTeamNow(p) === 'hybrid');
   const livingNecroTeam = nonRevLiving.filter((p) => getTeamNow(p) === 'necromancer');
   const livingTown = nonRevLiving.filter(
     (p) => getTeamNow(p) === 'town' || (p.role === 'revenant' && !p.revenantRisen)
   );
   const livingHunters = nonRevLiving.filter(
-    (p) => p.role === 'hunter' && !isTurnedHunter(p) && !p.isZombie
+    (p) => p.role === 'hunter' && !isTurnedHunter(p) && !p.isZombie && !p.wolfTransformed && !p.isHybrid
   );
-  const livingOrigVamps = nonRevLiving.filter((p) => p.role === 'vampire' && !p.isZombie);
+  const livingOrigVamps = nonRevLiving.filter((p) => p.role === 'vampire' && !p.isZombie && !p.isHybrid);
 
   // Everyone dead
   if (living.length === 0) {
@@ -224,10 +226,38 @@ export function checkWinCondition(players, { revenantWon = false } = {}) {
     return null;
   }
 
-  // Necromancer & Zombies win: only Necromancer team remains alive (no Town, Vamps, or Turned Hunters)
+  // Hybrid sole-survivor win: a single Hybrid outlives every other player (even other Hybrids!)
+  if (livingHybrids.length === 1 && nonRevLiving.length === 1 && livingNecroTeam.length === 0) {
+    return {
+      winner: 'hybrid',
+      title: 'Hybrid Wins!',
+      subtitle: 'All mortals, Vampires, and Werewolves fell before the apex predator!',
+    };
+  }
+
+  // Werewolves win: only Werewolves remain alive (no Town, Vamps, Turned Hunters, Necro team, or Hybrids)
+  if (
+    livingWolves.length > 0 &&
+    livingVampires.length === 0 &&
+    livingTurnedHunters.length === 0 &&
+    livingTown.length === 0 &&
+    livingNecroTeam.length === 0 &&
+    livingHybrids.length === 0 &&
+    livingWolves.length === nonRevLiving.length
+  ) {
+    return {
+      winner: 'werewolves',
+      title: 'Werewolves Win!',
+      subtitle: 'The pack rules the moonlit night!',
+    };
+  }
+
+  // Necromancer & Zombies win: only Necromancer team remains alive (no Town, Vamps, Wolves, Hybrids, or Turned Hunters)
   if (
     livingNecroTeam.length > 0 &&
     livingVampires.length === 0 &&
+    livingWolves.length === 0 &&
+    livingHybrids.length === 0 &&
     livingTurnedHunters.length === 0 &&
     livingTown.length === 0 &&
     livingNecroTeam.length === nonRevLiving.length
@@ -243,6 +273,8 @@ export function checkWinCondition(players, { revenantWon = false } = {}) {
   if (
     livingTurnedHunters.length > 0 &&
     livingVampires.length === 0 &&
+    livingWolves.length === 0 &&
+    livingHybrids.length === 0 &&
     livingTown.length === 0 &&
     livingNecroTeam.length === 0 &&
     livingTurnedHunters.length === nonRevLiving.length
@@ -250,13 +282,15 @@ export function checkWinCondition(players, { revenantWon = false } = {}) {
     return {
       winner: 'turned_hunter',
       title: 'Turned Hunter Wins!',
-      subtitle: 'All Humans, Vampires, and the Necromancer have fallen. The lone predator survives!',
+      subtitle: 'All Humans, Vampires, and rival monsters have fallen. The lone predator survives!',
     };
   }
 
-  // Town wins: zero Vampires (Original, Turned Human, OR Turned Hunter!) AND zero Necromancer/Zombies remain alive
+  // Town wins: zero Vampires, Werewolves, Hybrids, Turned Hunters, AND zero Necromancer/Zombies remain alive
   if (
     livingVampires.length === 0 &&
+    livingWolves.length === 0 &&
+    livingHybrids.length === 0 &&
     livingTurnedHunters.length === 0 &&
     livingOrigVamps.length === 0 &&
     livingNecroTeam.length === 0
@@ -264,15 +298,17 @@ export function checkWinCondition(players, { revenantWon = false } = {}) {
     return {
       winner: 'town',
       title: 'Humans & Hunters Win!',
-      subtitle: 'All Vampires and dark forces have been vanquished!',
+      subtitle: 'All Vampires, Werewolves, and dark forces have been vanquished!',
     };
   }
 
-  // Vampires win: all living non-Revenant players are Vampires AND all Hunters & Necromancer dead
+  // Vampires win: all living non-Revenant players are Vampires AND all Hunters, Wolves, Hybrids, & Necromancer dead
   if (
     livingTown.length === 0 &&
     livingTurnedHunters.length === 0 &&
     livingHunters.length === 0 &&
+    livingWolves.length === 0 &&
+    livingHybrids.length === 0 &&
     livingNecroTeam.length === 0
   ) {
     return {

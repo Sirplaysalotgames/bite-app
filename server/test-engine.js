@@ -1883,4 +1883,238 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   assert.equal(ck.isGhost, true, 'Slain Krampus becomes a Ghost when Ghost Expansion is active');
 }
 
+// =====================================================================
+// Test 32: Werewolf Expansion (49-card deck, 20 main additions, 15P max,
+//   Wolf Bite/Wolfsbane/Cure, Full Moon, Wolf ring passing, Silver Bullet,
+//   Hybrids, Eye for an Eye/Loyalty/Tough Skin/Maul/Wolf Venom/Scent/Senses,
+//   Krampus Silver Bells cross-expansion, Werewolf & Hybrid win conditions)
+// =====================================================================
+{
+  const gmW = new GameManager(() => {});
+  const { room: rw, playerId: hw } = gmW.createRoom({ hostName: 'HostW', crest: '🐺' });
+  for (let i = 0; i < 3; i++) gmW.addBot(rw.code, hw);
+  assert.ok(
+    gmW.setExpansion(rw.code, hw, {
+      revenantEnabled: true,
+      necromancerEnabled: true,
+      krampusEnabled: true,
+      werewolfEnabled: true,
+    }).ok,
+    'All 4 expansions can be enabled together'
+  );
+  assert.equal(gmW.getPlayerView(rw, hw).maxPlayers, 15, 'Max players scales to 15 with Rev + Necro + Krampus + Werewolf');
+  for (let i = 0; i < 11; i++) assert.ok(gmW.addBot(rw.code, hw).ok, `Should allow adding bot up to 15P (#${i + 5})`);
+  assert.ok(gmW.addBot(rw.code, hw).error, 'Should reject 16th player');
+  assert.ok(gmW.startGame(rw.code, hw).ok);
+  assert.equal(
+    rw.players.filter((p) => p.role === 'werewolf').length,
+    2,
+    '8+ player game deals 2 Alpha Werewolves'
+  );
+  assert.equal(rw.werewolfDeck.length, 49, 'Werewolf deck has exactly 49 cards');
+
+  // Check standalone 4P Werewolf game: 1 Alpha, 105 + 20 = 125 main deck cards total (deck + dealt hands)
+  const gmW4 = new GameManager(() => {});
+  const { room: r4, playerId: h4 } = gmW4.createRoom({ hostName: 'Alpha', crest: '🐺' });
+  gmW4.joinRoom({ code: r4.code, name: 'Vamp', crest: '🦇' });
+  gmW4.joinRoom({ code: r4.code, name: 'Hunt', crest: '🗡️' });
+  gmW4.joinRoom({ code: r4.code, name: 'Huma', crest: '🕯️' });
+  assert.ok(gmW4.setExpansion(r4.code, h4, { werewolfEnabled: true }).ok);
+  assert.equal(gmW4.getPlayerView(r4, h4).maxPlayers, 12, 'Werewolf standalone gives max 12 players');
+  assert.ok(gmW4.startGame(r4.code, h4).ok);
+  assert.equal(
+    r4.players.filter((p) => p.role === 'werewolf').length,
+    1,
+    '3-7 player game deals 1 Alpha Werewolf'
+  );
+  const totalMain = r4.deck.length + r4.players.reduce((sum, p) => sum + p.hand.length, 0);
+  assert.equal(totalMain, 125, 'Main deck with Werewolf additions totals 125 cards (105 + 20)');
+
+  // Set up deterministic roles for mechanic checks
+  const [wa, wv, wh, wm] = r4.players;
+  wa.role = 'werewolf'; wa.alive = true; wa.wounds = 0; wa.biteTokens = 0; wa.wolfTransformed = false; wa.isHybrid = false; wa.keepDown = []; wa.keepUp = [];
+  wv.role = 'vampire';  wv.alive = true; wv.wounds = 0; wv.biteTokens = 0; wv.wolfTransformed = false; wv.isHybrid = false; wv.keepDown = []; wv.keepUp = [];
+  wh.role = 'hunter';   wh.alive = true; wh.wounds = 0; wh.biteTokens = 0; wh.wolfTransformed = false; wh.isHybrid = false; wh.keepDown = []; wh.keepUp = [];
+  wm.role = 'human';    wm.alive = true; wm.wounds = 0; wm.biteTokens = 0; wm.wolfTransformed = false; wm.isHybrid = false; wm.keepDown = []; wm.keepUp = [];
+
+  // Alpha Werewolf is immune to Turned
+  wa.biteTokens = 1;
+  r4.roundPasses = [{ senderId: wv.id, cardUid: 'trn_wa', cardId: 'turned', targetId: wa.id }];
+  gmW4.beginResolutionPipeline(r4);
+  assert.equal(wa.turnedCount, 0, 'Alpha Werewolf cannot be Turned into a Vampire');
+
+  // Wolf Bite blocked by Wolfsbane!
+  wm.keepDown = [{ uid: 'wb_wm', cardId: 'wolfsbane' }];
+  r4.roundPasses = [{ senderId: wa.id, cardUid: 'wolf_bite_1', cardId: 'wolf_bite', targetId: wm.id }];
+  gmW4.beginResolutionPipeline(r4);
+  const wbPrompt = r4.pendingPrompts.find((pr) => pr.type === 'choose_wolfsbane_block');
+  assert.ok(wbPrompt, 'Wolfsbane triggers block prompt for incoming Wolf Bite');
+  gmW4.submitPromptChoice(r4.code, wm.id, wbPrompt.id, { cardUid: 'wb_wm' });
+  assert.equal(wm.keepDown.some((c) => c.cardId === 'wolf_bite'), false, 'Wolfsbane blocked Wolf Bite');
+
+  // Unblocked Wolf Bite stored face-down, then removed by Cure!
+  r4.roundPasses = [{ senderId: wa.id, cardUid: 'wolf_bite_2', cardId: 'wolf_bite', targetId: wm.id }];
+  gmW4.beginResolutionPipeline(r4);
+  assert.equal(wm.keepDown.some((c) => c.cardId === 'wolf_bite'), true, 'Unblocked Wolf Bite kept face-down');
+  r4.roundPasses = [{ senderId: wh.id, cardUid: 'cure_wm', cardId: 'cure', targetId: wm.id }];
+  gmW4.beginResolutionPipeline(r4);
+  assert.equal(wm.keepDown.some((c) => c.cardId === 'wolf_bite'), false, 'Cure removed Wolf Bite');
+
+  // Full Moon transforms Alpha Werewolf (draws from wolf_ deck, solo wolf does NOT pass)
+  wa.biteTokens = 0; wa.keepDown = [];
+  r4.roundPasses = [{ senderId: wm.id, cardUid: 'fm_wa', cardId: 'full_moon', targetId: wa.id }];
+  gmW4.beginResolutionPipeline(r4);
+  assert.equal(wa.wolfTransformed, true, 'Full Moon transformed Alpha Werewolf');
+  assert.equal(wa.roleRevealed, true, 'Transformed Alpha reveals Werewolf role');
+  const waView = gmW4.getPlayerView(r4, wa.id);
+  assert.equal(waView.passLeftTargetName, null, 'Solo transformed wolf has no pass target');
+  const wolfDraw = gmW4.drawForPlayer(r4, wa);
+  assert.ok(wolfDraw.uid.startsWith('wolf_'), 'Transformed wolf draws from royal-blue Wolf deck');
+  gmW4.discardCard(r4, wolfDraw);
+  assert.ok(r4.werewolfDiscard.some((c) => c.uid === wolfDraw.uid), 'wolf_ card discards strictly into werewolfDiscard');
+
+  // Wolf Bite + Full Moon transforms Human -> 2 transformed wolves pass 2 left in Wolf ring!
+  wm.keepDown = [{ uid: 'wb_wm_2', cardId: 'wolf_bite' }];
+  r4.roundPasses = [{ senderId: wa.id, cardUid: 'wolf_fm_2', cardId: 'full_moon', targetId: wm.id }];
+  gmW4.beginResolutionPipeline(r4);
+  assert.equal(wm.wolfTransformed, true, 'Full Moon transformed Wolf Bite holder');
+  const waView2 = gmW4.getPlayerView(r4, wa.id);
+  assert.equal(waView2.passLeftTargetName, wm.name, '2+ transformed wolves pass left to each other in Wolf ring');
+  assert.ok(waView2.myKnownWolfAllyIds.includes(wm.id), 'Wolf Check reveals transformed pack ally');
+
+  // Tough Skin blocks 1 wound; Wolf Venom blocks heal & defenses until Wolfsbane removes it
+  wm.wounds = 1; wm.keepDown = [{ uid: 'wolf_ts', cardId: 'tough_skin' }]; wm.keepUp = [];
+  r4.roundPasses = [{ senderId: wh.id, cardUid: 'wnd_ts', cardId: 'wound', targetId: wm.id }];
+  gmW4.beginResolutionPipeline(r4);
+  const tsPrompt = r4.pendingPrompts.find((pr) => pr.type === 'choose_defense');
+  assert.ok(tsPrompt && tsPrompt.options.some((o) => o.cardId === 'tough_skin'), 'Tough Skin offered to block wound');
+  gmW4.submitPromptChoice(r4.code, wm.id, tsPrompt.id, { cardUid: 'wolf_ts' });
+  assert.equal(wm.wounds, 1, 'Tough Skin blocked 1 wound');
+
+  r4.roundPasses = [{ senderId: wh.id, cardUid: 'wolf_ven_1', cardId: 'wolf_venom', targetId: wm.id }];
+  gmW4.beginResolutionPipeline(r4);
+  assert.equal(wm.keepUp.some((c) => c.cardId === 'wolf_venom'), true, 'Wolf Venom stored in keepUp');
+  r4.roundPasses = [{ senderId: wa.id, cardUid: 'wolf_heal_1', cardId: 'heal', targetId: wm.id }];
+  gmW4.beginResolutionPipeline(r4);
+  assert.equal(wm.wounds, 1, 'Wolf Venom blocked healing');
+  wm.keepDown.push({ uid: 'wb_cure_ven', cardId: 'wolfsbane' });
+  assert.ok(gmW4.useWolfsbaneRemoveVenom(r4.code, wm.id).ok, 'Wolfsbane removes Wolf Venom from vault');
+  assert.equal(wm.keepUp.some((c) => c.cardId === 'wolf_venom'), false);
+
+  // Maul deals 3 wounds; Vampiric Scent reveals role privately to Wolves; Heightened Senses prompts flip
+  wh.wounds = 0; wh.roleKnownToWolves = false;
+  r4.roundPasses = [
+    { senderId: wa.id, cardUid: 'wolf_maul_1', cardId: 'maul', targetId: wh.id },
+    { senderId: wa.id, cardUid: 'wolf_scent_1', cardId: 'vampiric_scent', targetId: wv.id },
+    { senderId: wa.id, cardUid: 'wolf_hs_1', cardId: 'heightened_senses', targetId: wh.id },
+  ];
+  gmW4.beginResolutionPipeline(r4);
+  const hsPrompt = r4.pendingPrompts.find((pr) => pr.type === 'suspicion_flip');
+  assert.ok(hsPrompt, 'Heightened Senses opens flip prompt');
+  gmW4.submitPromptChoice(r4.code, wh.id, hsPrompt.id, { flipRole: true });
+  assert.equal(wh.wounds, 3, 'Maul dealt 3 wounds to Hunter (survives at 3/4)');
+  assert.equal(wv.roleKnownToWolves, true, 'Vampiric Scent revealed target role privately to wolves');
+
+  // Eye for an Eye retaliates when wounded; Loyalty lets ally absorb a wound!
+  wh.wounds = 0; wm.wounds = 0;
+  wa.wounds = 0; wa.keepDown = [{ uid: 'wolf_loy', cardId: 'loyalty' }];
+  r4.roundPasses = [
+    { senderId: wv.id, cardUid: 'wolf_e4e', cardId: 'eye_for_an_eye', targetId: wh.id },
+    { senderId: wv.id, cardUid: 'wnd_wh', cardId: 'wound', targetId: wh.id },
+  ];
+  gmW4.beginResolutionPipeline(r4);
+  const loyPrompt = r4.pendingPrompts.find((pr) => pr.type === 'choose_loyalty_target');
+  const e4ePrompt = r4.pendingPrompts.find((pr) => pr.type === 'choose_eye_for_an_eye_target');
+  assert.ok(loyPrompt, 'Loyalty prompt triggered when ally faces incoming wound');
+  assert.ok(e4ePrompt, 'Eye for an Eye prompt triggered when wounded');
+  gmW4.submitPromptChoice(r4.code, wa.id, loyPrompt.id, { targetId: wh.id });
+  gmW4.submitPromptChoice(r4.code, wh.id, e4ePrompt.id, { targetId: wv.id });
+  assert.equal(wa.wounds, 1, 'Loyalty transferred 1 wound to ally');
+  assert.equal(wv.wounds, 1, 'Eye for an Eye wounded chosen retaliation target');
+
+  // Revolver alone does NOT kill a Werewolf at 3+ wounds; Revolver + Silver Bullet DOES!
+  wm.wounds = 3; wm.alive = true; wm.keepDown = []; wm.keepUp = [];
+  wh.keepDown = [{ uid: 'sb_wh', cardId: 'silver_bullet' }];
+  r4.roundPasses = [{ senderId: wm.id, cardUid: 'rev_wh_1', cardId: 'revolver', targetId: wh.id }];
+  gmW4.beginResolutionPipeline(r4);
+  const revPrompt1 = r4.pendingPrompts.find((pr) => pr.type === 'choose_revolver_target');
+  gmW4.submitPromptChoice(r4.code, wh.id, revPrompt1.id, { targetId: wm.id, useSilverBullet: false });
+  assert.equal(wm.alive, true, 'Normal Revolver alone does NOT kill a Werewolf at 3+ wounds');
+  assert.equal(wm.wounds, 4);
+
+  r4.roundPasses = [{ senderId: wm.id, cardUid: 'rev_wh_2', cardId: 'revolver', targetId: wh.id }];
+  gmW4.beginResolutionPipeline(r4);
+  const revPrompt2 = r4.pendingPrompts.find((pr) => pr.type === 'choose_revolver_target');
+  gmW4.submitPromptChoice(r4.code, wh.id, revPrompt2.id, { targetId: wm.id, useSilverBullet: true });
+  assert.equal(wm.alive, false, 'Revolver + Silver Bullet kills a Werewolf at 3+ wounds!');
+
+  // Same-round Turned + Full Moon creates a HYBRID (solo team, chooses main/wolf/both, killed at 5+ wnd + Stake or Silver Bullet)!
+  const gmH = new GameManager(() => {});
+  const { room: rh, playerId: hh } = gmH.createRoom({ hostName: 'H_Wolf', crest: '🐺' });
+  gmH.joinRoom({ code: rh.code, name: 'H_Vamp', crest: '🦇' });
+  gmH.joinRoom({ code: rh.code, name: 'H_Bite', crest: '🕯️' });
+  assert.ok(gmH.setExpansion(rh.code, hh, { werewolfEnabled: true }).ok);
+  assert.ok(gmH.startGame(rh.code, hh).ok);
+  const [hw1, hv1, hb1] = rh.players;
+  hw1.role = 'werewolf'; hw1.wolfTransformed = true; hw1.alive = true; hw1.wounds = 0; hw1.keepDown = [];
+  hv1.role = 'vampire';  hv1.alive = true; hv1.wounds = 0; hv1.keepDown = [];
+  hb1.role = 'human';    hb1.alive = true; hb1.wounds = 0; hb1.biteTokens = 1; hb1.turnedCount = 0; hb1.keepDown = [{ uid: 'wb_hb', cardId: 'wolf_bite' }];
+  rh.roundPasses = [
+    { senderId: hv1.id, cardUid: 'trn_hb', cardId: 'turned', targetId: hb1.id },
+    { senderId: hw1.id, cardUid: 'fm_hb', cardId: 'full_moon', targetId: hb1.id },
+  ];
+  gmH.beginResolutionPipeline(rh);
+  assert.equal(hb1.isHybrid, true, 'Same-round Turned + Full Moon creates a Hybrid!');
+  assert.equal(hb1.wolfTransformed, true);
+  assert.ok(gmH.setHybridDeckChoice(rh.code, hb1.id, 'wolf').ok);
+  assert.equal(hb1.hybridDeckChoice, 'wolf');
+  assert.ok(gmH.drawForPlayer(rh, hb1).uid.startsWith('wolf_'), 'Hybrid wolf choice draws from Wolf deck');
+  assert.ok(gmH.setHybridDeckChoice(rh.code, hb1.id, 'main').ok);
+  assert.ok(!gmH.drawForPlayer(rh, hb1).uid.startsWith('wolf_'), 'Hybrid main choice draws from Main deck');
+
+  // Hybrid survives Stake at 4 wounds, dies to Stake at 5+ wounds!
+  hb1.wounds = 4;
+  rh.roundPasses = [{ senderId: hv1.id, cardUid: 'stk_hb1', cardId: 'stake', targetId: hb1.id }];
+  gmH.beginResolutionPipeline(rh);
+  assert.equal(hb1.alive, true, 'Hybrid survives Stake at 4 wounds (takes 5th)');
+  assert.equal(hb1.wounds, 5);
+  rh.roundPasses = [{ senderId: hv1.id, cardUid: 'stk_hb2', cardId: 'stake', targetId: hb1.id }];
+  gmH.beginResolutionPipeline(rh);
+  assert.equal(hb1.alive, false, 'Hybrid dies to Stake at 5+ wounds!');
+
+  // Hybrid sole-survivor win condition!
+  hb1.alive = true; hb1.wounds = 0; hw1.alive = false; hv1.alive = false;
+  rh.phase = 'round_end'; rh.roundPasses = [];
+  gmH.beginResolutionPipeline(rh);
+  assert.equal(rh.phase, 'game_over');
+  assert.equal(rh.finalResults.winner, 'hybrid', 'Solo living Hybrid wins!');
+
+  // Werewolves win when all non-wolves are slain!
+  hb1.isHybrid = false; hb1.alive = false; hv1.alive = false; hw1.alive = true;
+  rh.phase = 'round_end'; rh.roundPasses = [];
+  gmH.beginResolutionPipeline(rh);
+  assert.equal(rh.phase, 'game_over');
+  assert.equal(rh.finalResults.winner, 'werewolves', 'Werewolves win when all non-wolves die!');
+
+  // Krampus + Werewolf cross-expansion: Silver Bells transforms Alpha & kills Werewolf at 4+ wounds!
+  const gmKW = new GameManager(() => {});
+  const { room: rkw, playerId: hkw } = gmKW.createRoom({ hostName: 'KrmW', crest: '🎅' });
+  gmKW.joinRoom({ code: rkw.code, name: 'WlfK', crest: '🐺' });
+  gmKW.joinRoom({ code: rkw.code, name: 'HumK', crest: '🕯️' });
+  assert.ok(gmKW.setExpansion(rkw.code, hkw, { krampusEnabled: true, werewolfEnabled: true }).ok);
+  assert.ok(gmKW.startGame(rkw.code, hkw).ok);
+  const [kk, wk, hk] = rkw.players;
+  kk.role = 'krampus'; kk.alive = true; kk.wounds = 0; kk.nonStatus = null;
+  wk.role = 'werewolf'; wk.alive = true; wk.wounds = 0; wk.wolfTransformed = false; wk.nonStatus = 'naughty';
+  hk.role = 'human'; hk.alive = true; hk.wounds = 0; hk.nonStatus = 'nice';
+  rkw.roundPasses = [{ senderId: kk.id, cardUid: 'krm_sb_1', cardId: 'silver_bells', targetId: wk.id }];
+  gmKW.beginResolutionPipeline(rkw);
+  assert.equal(wk.wolfTransformed, true, 'Krampus Silver Bells transformed Alpha Werewolf');
+  assert.equal(wk.wounds, 1);
+  wk.wounds = 4;
+  rkw.roundPasses = [{ senderId: kk.id, cardUid: 'krm_sb_2', cardId: 'silver_bells', targetId: wk.id }];
+  gmKW.beginResolutionPipeline(rkw);
+  assert.equal(wk.alive, false, 'Krampus Silver Bells killed Werewolf at 4+ wounds!');
+}
+
 console.log('✓ All Official Bite Rulebook tests passed!');

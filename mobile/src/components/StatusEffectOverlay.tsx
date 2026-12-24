@@ -32,6 +32,8 @@ export type StatusEffectType =
   | 'zombie_risen'
   | 'disintegration'
   | 'non_reveal'
+  | 'wolf_transform'
+  | 'hybrid_risen'
   | 'game_result';
 
 export interface StatusEffectEvent {
@@ -275,6 +277,8 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
   const isZombieRisen = event.type === 'zombie_risen';
   const isDisintegration = event.type === 'disintegration';
   const isNonReveal = event.type === 'non_reveal';
+  const isWolfTransform = event.type === 'wolf_transform';
+  const isHybridRisen = event.type === 'hybrid_risen';
   const isGameResult = event.type === 'game_result';
   const isHolyWater = isRevealed && Boolean(event.holyWaterReveal);
 
@@ -288,6 +292,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
     ? 'rgba(18, 22, 10, 0.95)'
     : isNonReveal
     ? 'rgba(6, 36, 40, 0.94)'
+    : isWolfTransform
+    ? 'rgba(8, 24, 62, 0.95)'
+    : isHybridRisen
+    ? 'rgba(32, 10, 44, 0.95)'
     : isDisintegration
     ? 'rgba(10, 26, 10, 0.94)'
     : isGhostRevived
@@ -338,6 +346,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
         : '#8B1228'
     : isNonReveal
     ? '#2EE5E5'
+    : isWolfTransform
+    ? '#4C8CE6'
+    : isHybridRisen
+    ? '#B96CE6'
     : isZombieRisen || isDisintegration
     ? '#8CB84A'
     : isGhostRevived
@@ -373,6 +385,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
         : '#D1455A'
     : isNonReveal
     ? '#7EF5F5'
+    : isWolfTransform
+    ? '#98C4FF'
+    : isHybridRisen
+    ? '#E2B3FF'
     : isZombieRisen || isDisintegration
     ? '#B9E86F'
     : isGhostRevived
@@ -413,6 +429,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
     ? event.nonStatus === 'nice'
       ? 'REVEALED: NICE!'
       : 'REVEALED: NAUGHTY!'
+    : isWolfTransform
+    ? 'WEREWOLF TRANSFORMED!'
+    : isHybridRisen
+    ? 'HYBRID AWAKENED!'
     : isDisintegration
     ? 'DISINTEGRATION!'
     : isGhostRevived
@@ -473,6 +493,10 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
     ? `${event.actorCrest || ''} ${event.actorName || 'A player'} rose as a ZOMBIE on the Necromancer's team (${event.curedName || 'Sigil'})! Needs 4 wounds to kill.`
     : isNonReveal
     ? `${event.actorCrest || ''} ${event.actorName || 'A player'} revealed their Naughty or Nice card as ${event.nonStatus === 'nice' ? 'NICE' : 'NAUGHTY'}!`
+    : isWolfTransform
+    ? `${event.actorCrest || ''} ${event.actorName || 'A player'} transformed under the Full Moon and now hunts from the royal-blue Wolf Deck!`
+    : isHybridRisen
+    ? `${event.actorCrest || ''} ${event.actorName || 'A player'} became a HYBRID (Solo Team)! Choose Main, Wolf, or Both decks each round. Takes 5 wounds + Stake or Silver Bullet to kill.`
     : isDisintegration
     ? `${event.actorName || 'A Zombie'} played Disintegration face-up on ${event.curedName || 'a player'}! (+3 preventable wounds; ${event.actorName || 'Zombie'} dies!)`
     : isGhostRevived
@@ -601,11 +625,15 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                               height: ch,
                               borderColor: item.uid.startsWith('zmb_')
                                 ? '#D98E2B'
-                                : item.uid.startsWith('ghost_')
-                                  ? '#E5E9F0'
-                                  : item.uid.startsWith('rev_')
-                                    ? '#3FA865'
-                                    : def?.accent || COLORS.gold,
+                                : item.uid.startsWith('wolf_')
+                                  ? '#4C8CE6'
+                                  : item.uid.startsWith('krm_')
+                                    ? '#CC2936'
+                                    : item.uid.startsWith('ghost_')
+                                      ? '#E5E9F0'
+                                      : item.uid.startsWith('rev_')
+                                        ? '#3FA865'
+                                        : def?.accent || COLORS.gold,
                             },
                           ]}
                         >
@@ -626,7 +654,7 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
             )}
             {isWound && <WoundTokenIcon size={156} />}
             {isBite && <BiteTokenIcon size={156} />}
-            {(isTurned || isHeal || isCure || isSlain || isRevealed || isRevRisen || isRevDamaged || isRemainsFound || isGhostRevived || isZombieRisen || isDisintegration || isNonReveal || isGameResult) && (
+            {(isTurned || isHeal || isCure || isSlain || isRevealed || isRevRisen || isRevDamaged || isRemainsFound || isGhostRevived || isZombieRisen || isDisintegration || isNonReveal || isWolfTransform || isHybridRisen || isGameResult) && (
               <View style={styles.cardVisualRow}>
                 {isRevDamaged && CARD_DEFS.daylight.fullCardImage && (
                   <View style={[styles.hwBadgeCard, { borderColor: '#F0CF6B' }]}>
@@ -665,6 +693,8 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                     (isRevRisen || isRemainsFound) && { borderColor: '#7CE2A0' },
                     (isZombieRisen || isDisintegration) && { borderColor: '#8CB84A', backgroundColor: '#000000' },
                     isNonReveal && { borderColor: '#2EE5E5', backgroundColor: '#000000' },
+                    isWolfTransform && { borderColor: '#4C8CE6', backgroundColor: '#071A40' },
+                    isHybridRisen && { borderColor: '#B96CE6', backgroundColor: '#1E082B' },
                     isGhostRevived && { borderColor: '#FFFFFF', backgroundColor: '#FFFFFF' },
                     isGameResult && { borderColor: event.didWin ? '#FFE28A' : '#D1455A', width: 170, height: 232 },
                     isHolyWater && { borderColor: '#9ED5FF', width: 158, height: 215 },
@@ -686,6 +716,8 @@ export function StatusEffectOverlay({ event, onFinished }: StatusEffectOverlayPr
                         ? event.nonStatus === 'nice'
                           ? NON_NICE_IMAGE
                           : NON_NAUGHTY_IMAGE
+                        : isWolfTransform || isHybridRisen
+                        ? ROLE_DEFS.werewolf.image
                         : isDisintegration
                         ? CARD_DEFS.disintegration.fullCardImage
                         : isGhostRevived

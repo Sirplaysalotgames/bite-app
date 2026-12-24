@@ -45,11 +45,14 @@ interface GameTableScreenProps {
       skip?: boolean;
       healTarget?: 'wound' | 'bite';
       choiceMode?: string;
+      useSilverBullet?: boolean;
     }
   ) => void;
   onUseFeed: (targetId: string) => void;
   onUseVervainCurse: () => void;
   onUseFruitCake?: () => void;
+  onUseWolfsbane?: () => void;
+  onChooseHybridDeck?: (deckChoice: 'main' | 'wolf' | 'both') => void;
   onRemoveStatusWithHoly?: (statusCardId: 'haunted' | 'vengeance') => void;
   onOpenRules: () => void;
   onLeave: () => void;
@@ -86,6 +89,9 @@ function getPromptHeaderCardId(prompt: ActionPrompt): BiteCardId | null {
   if (prompt.type === 'choose_ruten_target') return 'ruten';
   if (prompt.type === 'choose_snowball_target') return 'snowball';
   if (prompt.type === 'choose_cracker_target') return prompt.drawnCard?.cardId || 'cracker';
+  if (prompt.type === 'choose_eye_for_an_eye_target') return 'eye_for_an_eye';
+  if (prompt.type === 'choose_wolfsbane_block') return 'wolfsbane';
+  if (prompt.type === 'choose_loyalty_target') return 'loyalty';
   if (prompt.type === 'choose_rage_targets') return 'rage';
   if (prompt.type === 'suspicion_flip') return 'suspicion';
   if (prompt.type === 'choose_mob_discard') return 'mob';
@@ -123,11 +129,13 @@ function CardThumb({
             ? '#CC2936'
             : cardUid?.startsWith('zmb_')
               ? '#D98E2B'
-              : cardUid?.startsWith('ghost_')
-                ? '#E5E9F0'
-                : cardUid?.startsWith('rev_')
-                  ? '#3FA865'
-                  : def.accent || COLORS.gold,
+              : cardUid?.startsWith('wolf_')
+                ? '#4C8CE6'
+                : cardUid?.startsWith('ghost_')
+                  ? '#E5E9F0'
+                  : cardUid?.startsWith('rev_')
+                    ? '#3FA865'
+                    : def.accent || COLORS.gold,
         },
       ]}
     >
@@ -154,6 +162,8 @@ export function GameTableScreen({
   onUseFeed,
   onUseVervainCurse,
   onUseFruitCake,
+  onUseWolfsbane,
+  onChooseHybridDeck,
   onRemoveStatusWithHoly,
   onOpenRules,
   onLeave,
@@ -170,6 +180,7 @@ export function GameTableScreen({
   const [inspectorPlayerId, setInspectorPlayerId] = useState<string | null>(null);
   const [feedPickerOpen, setFeedPickerOpen] = useState(false);
   const [multiTargets, setMultiTargets] = useState<string[]>([]);
+  const [useSilverBullet, setUseSilverBullet] = useState(false);
   const [possessedTargetPick, setPossessedTargetPick] = useState<Record<string, string>>({});
   const [possessedDraftUid, setPossessedDraftUid] = useState<string | null>(null);
 
@@ -200,6 +211,7 @@ export function GameTableScreen({
 
   useEffect(() => {
     setMultiTargets([]);
+    setUseSilverBullet(false);
   }, [activePrompt?.id]);
 
   useEffect(() => {
@@ -225,6 +237,9 @@ export function GameTableScreen({
   const sealedCount = gameState.players.filter((p) => p.alive && p.hasSealed).length;
   const hasFeed = gameState.myKeepDown.some((c) => c.cardId === 'feed');
   const hasFruitCake = gameState.myKeepDown.some((c) => c.cardId === 'fruit_cake');
+  const hasWolfsbane = gameState.myKeepDown.some((c) => c.cardId === 'wolfsbane');
+  const hasSilverBullet = gameState.myKeepDown.some((c) => c.cardId === 'silver_bullet');
+  const hasWolfVenom = gameState.myKeepUp.some((c) => c.cardId === 'wolf_venom');
   const hasVervain = gameState.myKeepDown.some((c) => c.cardId === 'vervain');
   const isCursed = gameState.myKeepUp.some((c) => c.cardId === 'curse');
   const hasSpoiledNog = gameState.myKeepUp.some((c) => c.cardId === 'spoiled_nog');
@@ -316,6 +331,7 @@ export function GameTableScreen({
   };
 
   const allies = gameState.players.filter((p) => p.isAlly && !p.isSelf);
+  const wolfAllies = gameState.players.filter((p) => p.isWolfAlly && !p.isSelf);
 
   return (
     <LinearGradient colors={['#210C17', '#13070E', '#090307']} style={styles.root}>
@@ -333,9 +349,13 @@ export function GameTableScreen({
               ? `${gameState.zombieDeckRemaining ?? 0} ZMB DECK`
               : gameState.myIsKrampus
                 ? `${gameState.krampusDeckRemaining ?? 0} KRM DECK`
-                : gameState.myIsRisenRevenant
-                  ? `${gameState.revenantDeckRemaining ?? 0} REV DECK`
-                  : `${gameState.deckRemaining} IN DECK`}
+                : gameState.myIsTransformedWolf || (gameState.myIsHybrid && gameState.myHybridDeckChoice === 'wolf')
+                  ? `${gameState.werewolfDeckRemaining ?? 0} WOLF DECK`
+                  : gameState.myIsHybrid && gameState.myHybridDeckChoice === 'both'
+                    ? `${gameState.deckRemaining}M / ${gameState.werewolfDeckRemaining ?? 0}W`
+                    : gameState.myIsRisenRevenant
+                      ? `${gameState.revenantDeckRemaining ?? 0} REV DECK`
+                      : `${gameState.deckRemaining} IN DECK`}
           </Text>
         </View>
 
@@ -363,6 +383,44 @@ export function GameTableScreen({
             <Text style={styles.daylightText}>
               ☀️ DAYLIGHT ACTIVE — Bite, Turned & Mist Form blocked
             </Text>
+          </View>
+        )}
+
+        {/* Hybrid Identity & Deck Selector Banner */}
+        {gameState.myIsHybrid && gameState.myAlive && (
+          <View style={styles.hybridBanner}>
+            <Text style={styles.hybridBannerTitle}>🦇🐺 YOU ARE A HYBRID (SOLO TEAM)</Text>
+            <Text style={styles.hybridBannerSub}>
+              5 wounds + Stake OR Revolver + Silver Bullet to kill • Choose your deck for next round:
+            </Text>
+            {onChooseHybridDeck && (
+              <View style={styles.hybridDeckRow}>
+                {([
+                  { id: 'main', label: 'MAIN (3)' },
+                  { id: 'wolf', label: 'WOLF (3)' },
+                  { id: 'both', label: 'BOTH (2+1)' },
+                ] as const).map((opt) => {
+                  const active = (gameState.myHybridDeckChoice || 'both') === opt.id;
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      onPress={() => {
+                        hapticLight();
+                        onChooseHybridDeck(opt.id);
+                      }}
+                      style={[
+                        styles.hybridDeckBtn,
+                        active && styles.hybridDeckBtnActive,
+                      ]}
+                    >
+                      <Text style={[styles.hybridDeckBtnText, active && { color: '#FFFFFF' }]}>
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
           </View>
         )}
 
@@ -453,6 +511,11 @@ export function GameTableScreen({
                   {allies.length > 0 && (
                     <Text style={styles.allyNote}>
                       Vampire Teammate: {allies.map((a) => `${a.crest} ${a.name}`).join(', ')}
+                    </Text>
+                  )}
+                  {wolfAllies.length > 0 && (
+                    <Text style={[styles.allyNote, { color: '#7FB6FF' }]}>
+                      Werewolf Pack: {wolfAllies.map((a) => `${a.crest} ${a.name}`).join(', ')}
                     </Text>
                   )}
                 </View>
@@ -590,6 +653,11 @@ export function GameTableScreen({
               <Text style={styles.chipText}>👁 Mind Ctrl</Text>
             </View>
           )}
+          {hasWolfVenom && (
+            <View style={styles.wolfVenomChip}>
+              <Text style={styles.chipText}>🧪 Wolf Venom</Text>
+            </View>
+          )}
         </View>
 
         {/* Phase instruction banner */}
@@ -618,9 +686,11 @@ export function GameTableScreen({
                       ? `1st Zombie card picked (${sealedCount}/${livingCount}) — waiting...`
                       : gameState.myIsKrampus
                         ? `1st Krampus card picked (${sealedCount}/${livingCount}) — waiting...`
-                        : gameState.myIsRisenRevenant
-                          ? `1st card picked (${sealedCount}/${livingCount}) — waiting to pick 2nd...`
-                          : `1st card picked (${sealedCount}/${livingCount}) — waiting to pass Left...`}
+                        : gameState.myIsTransformedWolf && !gameState.passLeftTargetName
+                          ? `1st Wolf card picked (${sealedCount}/${livingCount}) — waiting to pick 2nd...`
+                          : gameState.myIsRisenRevenant
+                            ? `1st card picked (${sealedCount}/${livingCount}) — waiting to pick 2nd...`
+                            : `1st card picked (${sealedCount}/${livingCount}) — waiting to pass Left...`}
                 </Text>
                 <Pressable onPress={() => onUnselectDraftPick()} style={styles.unsealBtn}>
                   <Text style={styles.unsealText}>Undo</Text>
@@ -634,9 +704,11 @@ export function GameTableScreen({
                     ? 'ZOMBIE DRAFT 1/2: Pick 1 of 3 Zombie cards (no passing — you keep 2 of 3)'
                     : gameState.myIsKrampus
                       ? 'KRAMPUS DRAFT 1/2: Pick 1 of 3 Krampus cards (no passing — you keep 2 of 3)'
-                      : gameState.myIsRisenRevenant
-                        ? 'REVENANT DRAFT 1/2: Pick 1 of 3 cards (no passing — you keep the other 2)'
-                        : `SELECTION 1/2: Keep 1 of 3 cards, pass 2 Left ← to ${gameState.passLeftTargetName || 'neighbor'}`}
+                      : gameState.myIsTransformedWolf && !gameState.passLeftTargetName
+                        ? 'WOLF DRAFT 1/2: Pick 1 of 3 Wolf cards (solo wolf — no passing)'
+                        : gameState.myIsRisenRevenant
+                          ? 'REVENANT DRAFT 1/2: Pick 1 of 3 cards (no passing — you keep the other 2)'
+                          : `SELECTION 1/2: Keep 1 of 3 cards, pass 2 Left ← to ${gameState.passLeftTargetName || 'neighbor'}`}
               </Text>
             )
           ) : gameState.phase === 'select_pick2' ? (
@@ -732,6 +804,16 @@ export function GameTableScreen({
                     borderWidth: 2,
                     backgroundColor: 'rgba(18, 34, 10, 0.92)',
                   },
+                  p.isHybrid && p.alive && {
+                    borderColor: '#B96CE6',
+                    borderWidth: 2,
+                    backgroundColor: 'rgba(34, 12, 48, 0.9)',
+                  },
+                  p.wolfTransformed && !p.isHybrid && !p.isZombie && p.alive && {
+                    borderColor: '#4C8CE6',
+                    borderWidth: 1.8,
+                    backgroundColor: 'rgba(10, 26, 58, 0.9)',
+                  },
                   p.isKnownNecromancer && !p.isSelf && p.alive && {
                     borderColor: '#D98E2B',
                     borderWidth: 2,
@@ -772,6 +854,21 @@ export function GameTableScreen({
                     )}
                     {p.isAlly && !p.isSelf && p.alive && (
                       <Text style={styles.allyTag}>VAMPIRE ALLY</Text>
+                    )}
+                    {p.isHybrid && p.alive && (
+                      <Text style={[styles.allyTag, { color: '#D89CFF' }]}>
+                        🦇🐺 HYBRID (SOLO)
+                      </Text>
+                    )}
+                    {p.wolfTransformed && !p.isHybrid && p.alive && (
+                      <Text style={[styles.allyTag, { color: '#7FB6FF' }]}>
+                        🐺 WEREWOLF
+                      </Text>
+                    )}
+                    {p.isWolfAlly && !p.wolfTransformed && !p.isSelf && p.alive && (
+                      <Text style={[styles.allyTag, { color: '#7FB6FF' }]}>
+                        🐺 WOLF ALLY
+                      </Text>
                     )}
                     {p.turnedRevealed && p.alive && (
                       <Text style={styles.slainTag}>REVEALED: TURNED</Text>
@@ -1026,6 +1123,22 @@ export function GameTableScreen({
                   <View style={styles.cardActionTextCol}>
                     <Text style={styles.cardActionTitle}>EAT FRUIT CAKE</Text>
                     <Text style={styles.cardActionSub}>Remove 1 Wound or Bite token</Text>
+                  </View>
+                </Pressable>
+              )}
+              {hasWolfsbane && hasWolfVenom && onUseWolfsbane && gameState.myAlive && !isKnockedOut && (
+                <Pressable
+                  onPress={() => {
+                    playCardFlick();
+                    onUseWolfsbane();
+                    setVaultOpen(false);
+                  }}
+                  style={[styles.actionBtn, styles.cardActionBtn, { borderColor: '#A98CD9' }]}
+                >
+                  <CardThumb cardId="wolfsbane" width={40} />
+                  <View style={styles.cardActionTextCol}>
+                    <Text style={styles.cardActionTitle}>USE WOLFSBANE</Text>
+                    <Text style={styles.cardActionSub}>Remove Wolf Venom (restore healing &amp; defenses)</Text>
                   </View>
                 </Pressable>
               )}
@@ -1547,28 +1660,63 @@ export function GameTableScreen({
 
               {(activePrompt.type === 'choose_revolver_target' ||
                 activePrompt.type === 'choose_crossbow_target') && (
-                <ScrollView style={{ maxHeight: 240, width: '100%' }}>
-                  <View style={styles.choiceList}>
-                    {gameState.players
-                      .filter((p) => p.alive)
-                      .map((p) => (
-                        <Pressable
-                          key={p.id}
-                          onPress={() => onSubmitChoice(activePrompt.id, { targetId: p.id })}
-                          style={styles.choiceBtn}
-                        >
-                          <View style={styles.inlineStatRow}>
-                            <Text style={styles.choiceBtnText}>
-                              {p.crest} {p.name}
-                              {p.isSelf ? ' (You)' : ''} •{' '}
-                            </Text>
-                            <WoundTokenIcon size={14} />
-                            <Text style={styles.choiceBtnText}> {p.wounds}</Text>
-                          </View>
-                        </Pressable>
-                      ))}
-                  </View>
-                </ScrollView>
+                <View style={{ width: '100%', gap: 8 }}>
+                  {activePrompt.type === 'choose_revolver_target' &&
+                    hasSilverBullet &&
+                    activePrompt.playerId === gameState.viewerId && (
+                      <Pressable
+                        onPress={() => {
+                          hapticLight();
+                          setUseSilverBullet((v) => !v);
+                        }}
+                        style={[
+                          styles.choiceBtn,
+                          {
+                            flexDirection: 'row',
+                            justifyContent: 'center',
+                            gap: 8,
+                            borderColor: useSilverBullet ? '#98C4FF' : COLORS.goldHairline,
+                            backgroundColor: useSilverBullet
+                              ? 'rgba(30, 92, 194, 0.55)'
+                              : 'rgba(18, 28, 48, 0.72)',
+                          },
+                        ]}
+                      >
+                        <Text style={styles.choiceBtnText}>
+                          {useSilverBullet ? '☑ SILVER BULLET LOADED (LETHAL TO WOLF 3+)' : '☐ ATTACH SILVER BULLET'}
+                        </Text>
+                      </Pressable>
+                    )}
+                  <ScrollView style={{ maxHeight: 240, width: '100%' }}>
+                    <View style={styles.choiceList}>
+                      {gameState.players
+                        .filter((p) => p.alive)
+                        .map((p) => (
+                          <Pressable
+                            key={p.id}
+                            onPress={() =>
+                              onSubmitChoice(
+                                activePrompt.id,
+                                activePrompt.type === 'choose_revolver_target' && useSilverBullet
+                                  ? { targetId: p.id, useSilverBullet: true }
+                                  : { targetId: p.id }
+                              )
+                            }
+                            style={styles.choiceBtn}
+                          >
+                            <View style={styles.inlineStatRow}>
+                              <Text style={styles.choiceBtnText}>
+                                {p.crest} {p.name}
+                                {p.isSelf ? ' (You)' : ''} •{' '}
+                              </Text>
+                              <WoundTokenIcon size={14} />
+                              <Text style={styles.choiceBtnText}> {p.wounds}</Text>
+                            </View>
+                          </Pressable>
+                        ))}
+                    </View>
+                  </ScrollView>
+                </View>
               )}
 
               {activePrompt.type === 'choose_eclipse' && (
@@ -1597,6 +1745,8 @@ export function GameTableScreen({
                 activePrompt.type === 'choose_horror_target' ||
                 activePrompt.type === 'choose_seeing_things_target' ||
                 activePrompt.type === 'choose_protect_target' ||
+                activePrompt.type === 'choose_loyalty_target' ||
+                activePrompt.type === 'choose_eye_for_an_eye_target' ||
                 activePrompt.type === 'choose_mistletoe_target' ||
                 activePrompt.type === 'choose_ruten_target' ||
                 activePrompt.type === 'choose_snowball_target' ||
@@ -1607,6 +1757,7 @@ export function GameTableScreen({
                       .filter(
                         (p) =>
                           activePrompt.type === 'choose_protect_target' ||
+                          activePrompt.type === 'choose_loyalty_target' ||
                           activePrompt.type === 'choose_mistletoe_target' ||
                           activePrompt.type === 'choose_ruten_target' ||
                           activePrompt.type === 'choose_snowball_target' ||
@@ -1614,7 +1765,8 @@ export function GameTableScreen({
                             ? Boolean(activePrompt.options?.some((o) => o.uid === p.id))
                             : p.alive &&
                               ((activePrompt.type !== 'choose_blood_lust_target' &&
-                                activePrompt.type !== 'choose_seeing_things_target') ||
+                                activePrompt.type !== 'choose_seeing_things_target' &&
+                                activePrompt.type !== 'choose_eye_for_an_eye_target') ||
                                 p.id !== activePrompt.playerId)
                       )
                       .map((p) => (
@@ -1856,6 +2008,28 @@ export function GameTableScreen({
                 </View>
               )}
 
+              {activePrompt.type === 'choose_wolfsbane_block' && (
+                <View style={styles.modalActions}>
+                  {activePrompt.options?.[0] && (
+                    <Pressable
+                      onPress={() => {
+                        playCardFlick();
+                        onSubmitChoice(activePrompt.id, { cardUid: activePrompt.options![0].uid });
+                      }}
+                      style={[styles.actionBtn, { borderColor: '#A98CD9' }]}
+                    >
+                      <Text style={styles.actionBtnText}>DISCARD WOLFSBANE (BLOCK WOLF BITE)</Text>
+                    </Pressable>
+                  )}
+                  <Pressable
+                    onPress={() => onSubmitChoice(activePrompt.id, { skip: true })}
+                    style={styles.secondaryBtn}
+                  >
+                    <Text style={styles.secondaryBtnText}>TAKE THE WOLF BITE</Text>
+                  </Pressable>
+                </View>
+              )}
+
               {(activePrompt.type === 'discard_keep_down' ||
                 activePrompt.type === 'choose_mob_discard' ||
                 activePrompt.type === 'choose_fright_discard' ||
@@ -2015,6 +2189,62 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#A9B896',
     textAlign: 'center',
+  },
+  hybridBanner: {
+    backgroundColor: 'rgba(28, 10, 40, 0.95)',
+    borderWidth: 2,
+    borderColor: '#B96CE6',
+    borderRadius: 14,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    gap: 5,
+  },
+  hybridBannerTitle: {
+    fontFamily: FONTS.display,
+    fontSize: 15,
+    letterSpacing: 1.5,
+    color: '#E2B3FF',
+    textAlign: 'center',
+  },
+  hybridBannerSub: {
+    fontFamily: FONTS.body,
+    fontSize: 12.5,
+    color: '#EAD7F7',
+    textAlign: 'center',
+  },
+  hybridDeckRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4,
+    width: '100%',
+  },
+  hybridDeckBtn: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: 'rgba(185, 108, 230, 0.45)',
+    backgroundColor: 'rgba(10, 4, 16, 0.72)',
+    alignItems: 'center',
+  },
+  hybridDeckBtnActive: {
+    borderColor: '#E2B3FF',
+    backgroundColor: '#6D2D96',
+  },
+  hybridDeckBtnText: {
+    fontFamily: FONTS.display,
+    fontSize: 10,
+    letterSpacing: 0.9,
+    color: '#CBA2E8',
+  },
+  wolfVenomChip: {
+    backgroundColor: 'rgba(30, 82, 168, 0.35)',
+    borderWidth: 1,
+    borderColor: '#4C8CE6',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
   roleBanner: { borderWidth: 1.3, borderRadius: 13, paddingHorizontal: 12, paddingVertical: 9 },
   roleBannerHidden: { backgroundColor: 'rgba(28, 12, 22, 0.92)', borderColor: COLORS.goldHairline },

@@ -210,7 +210,21 @@ wss.on('connection', (ws) => {
             typeof msg.necromancerEnabled === 'boolean' ? msg.necromancerEnabled : undefined,
           krampusEnabled:
             typeof msg.krampusEnabled === 'boolean' ? msg.krampusEnabled : undefined,
+          werewolfEnabled:
+            typeof msg.werewolfEnabled === 'boolean' ? msg.werewolfEnabled : undefined,
         });
+        if (res?.error) send(ws, { type: 'ERROR', message: res.error });
+        break;
+      }
+      case 'USE_WOLFSBANE': {
+        if (!meta) return;
+        const res = gameManager.useWolfsbaneRemoveVenom(meta.roomCode, meta.playerId);
+        if (res?.error) send(ws, { type: 'ERROR', message: res.error });
+        break;
+      }
+      case 'CHOOSE_HYBRID_DECK': {
+        if (!meta) return;
+        const res = gameManager.setHybridDeckChoice(meta.roomCode, meta.playerId, msg.deckChoice);
         if (res?.error) send(ws, { type: 'ERROR', message: res.error });
         break;
       }

@@ -25,6 +25,7 @@ interface LobbyScreenProps {
     ghostEnabled?: boolean;
     necromancerEnabled?: boolean;
     krampusEnabled?: boolean;
+    werewolfEnabled?: boolean;
   }) => void;
   onStartGame: () => void;
   onLeave: () => void;
@@ -145,6 +146,13 @@ export function LobbyScreen({
               {(dist.krampus || 0) > 0 && (
                 <View style={[styles.distPill, { borderColor: '#CC2936' }]}>
                   <Text style={styles.distText}>🎅 {dist.krampus} Krampus</Text>
+                </View>
+              )}
+              {(dist.werewolves || 0) > 0 && (
+                <View style={[styles.distPill, { borderColor: '#4C8CE6' }]}>
+                  <Text style={styles.distText}>
+                    🐺 {dist.werewolves} Werewol{dist.werewolves === 1 ? 'f' : 'ves'}
+                  </Text>
                 </View>
               )}
             </View>
@@ -271,6 +279,36 @@ export function LobbyScreen({
           >
             <Text style={[styles.expansionToggleText, gameState.krampusEnabled && { color: '#FFFFFF' }]}>
               {gameState.krampusEnabled ? 'ON' : 'OFF'}
+            </Text>
+          </View>
+        </Pressable>
+
+        {/* Optional Werewolf Expansion Toggle */}
+        <Pressable
+          disabled={!gameState.isHost}
+          onPress={() => onSetExpansion({ werewolfEnabled: !gameState.werewolfEnabled })}
+          style={[
+            styles.expansionCard,
+            { borderColor: 'rgba(76, 140, 230, 0.45)', backgroundColor: 'rgba(8, 22, 48, 0.78)' },
+            gameState.werewolfEnabled && styles.werewolfExpansionCardOn,
+          ]}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.expansionTitle, { color: '#7FB6FF' }]}>
+              🐺 WEREWOLF EXPANSION {gameState.werewolfEnabled ? '• ON' : '• OFF'}
+            </Text>
+            <Text style={styles.expansionSub}>
+              Replaces 1 Human (2 at 8+P) with Alpha Werewolves (+2 max players), adds 20 main cards, &amp; unlocks the 49-card royal-blue Wolf Deck + Hybrids!
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.expansionToggle,
+              gameState.werewolfEnabled && styles.werewolfExpansionToggleOn,
+            ]}
+          >
+            <Text style={[styles.expansionToggleText, gameState.werewolfEnabled && { color: '#FFFFFF' }]}>
+              {gameState.werewolfEnabled ? 'ON' : 'OFF'}
             </Text>
           </View>
         </Pressable>
@@ -535,6 +573,14 @@ const styles = StyleSheet.create({
   krampusExpansionToggleOn: {
     borderColor: '#FF8A94',
     backgroundColor: '#CC2936',
+  },
+  werewolfExpansionCardOn: {
+    backgroundColor: 'rgba(14, 46, 108, 0.62)',
+    borderColor: '#4C8CE6',
+  },
+  werewolfExpansionToggleOn: {
+    borderColor: '#98C4FF',
+    backgroundColor: '#1E5CC2',
   },
   expansionTitle: {
     fontFamily: FONTS.display,

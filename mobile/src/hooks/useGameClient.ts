@@ -295,11 +295,21 @@ export function useGameClient() {
       ghostEnabled?: boolean;
       necromancerEnabled?: boolean;
       krampusEnabled?: boolean;
+      werewolfEnabled?: boolean;
     }) => sendRaw({ type: 'SET_EXPANSION', ...payload }),
     [sendRaw]
   );
   const useFruitCake = useCallback(
     () => sendRaw({ type: 'USE_FRUIT_CAKE' }),
+    [sendRaw]
+  );
+  const useWolfsbane = useCallback(
+    () => sendRaw({ type: 'USE_WOLFSBANE' }),
+    [sendRaw]
+  );
+  const chooseHybridDeck = useCallback(
+    (deckChoice: 'main' | 'wolf' | 'both') =>
+      sendRaw({ type: 'CHOOSE_HYBRID_DECK', deckChoice }),
     [sendRaw]
   );
   const startGame = useCallback(() => sendRaw({ type: 'START_GAME' }), [sendRaw]);
@@ -342,6 +352,7 @@ export function useGameClient() {
         flipRole?: boolean;
         skip?: boolean;
         healTarget?: 'wound' | 'bite';
+        useSilverBullet?: boolean;
       }
     ) => sendRaw({ type: 'SUBMIT_CHOICE', promptId, choice }),
     [sendRaw]
@@ -395,6 +406,8 @@ export function useGameClient() {
     setTimer,
     setExpansion,
     useFruitCake,
+    useWolfsbane,
+    chooseHybridDeck,
     startGame,
     submitDraftPick,
     unselectDraftPick,

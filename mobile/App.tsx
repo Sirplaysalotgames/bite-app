@@ -94,6 +94,8 @@ export default function App() {
     zombieKeys: string[];
     disintKeys: string[];
     nonRevealKeys: string[];
+    wolfTransformKeys: string[];
+    hybridKeys: string[];
   } | null>(null);
 
   const gs = client.gameState;
@@ -116,6 +118,8 @@ export default function App() {
     const zombieNotices = gs.roundZombieNotices || [];
     const disintNotices = gs.roundDisintegrationNotices || [];
     const nonRevealNotices = gs.roundNonRevealNotices || [];
+    const wolfTransformNotices = gs.roundWolfTransformNotices || [];
+    const hybridNotices = gs.roundHybridNotices || [];
     const prev = prevStatusRef.current;
 
     // Queue short card deal / pass / discard animations for active players & Ghosts
@@ -141,6 +145,7 @@ export default function App() {
         !gs.myIsRisenRevenant &&
         !gs.myIsZombie &&
         !gs.myIsKrampus &&
+        !(gs.myIsTransformedWolf && !gs.passLeftTargetName) &&
         !isActiveGhost
       ) {
         const livingPlayers = gs.players.filter((p) => p.alive);
@@ -384,6 +389,28 @@ export default function App() {
           nonStatus: nr.nonStatus,
         });
       }
+      for (const wt of wolfTransformNotices) {
+        const key = `${gs.round}_${wt.playerId}`;
+        if (prev.wolfTransformKeys.includes(key)) continue;
+        nextEvents.push({
+          id: `wolf_tf_${stamp}_${wt.playerId}`,
+          type: 'wolf_transform',
+          amount: 1,
+          actorName: wt.playerName,
+          actorCrest: wt.crest,
+        });
+      }
+      for (const hb of hybridNotices) {
+        const key = `${gs.round}_${hb.playerId}`;
+        if (prev.hybridKeys.includes(key)) continue;
+        nextEvents.push({
+          id: `hybrid_${stamp}_${hb.playerId}`,
+          type: 'hybrid_risen',
+          amount: 1,
+          actorName: hb.playerName,
+          actorCrest: hb.crest,
+        });
+      }
 
       // Queue global ROLE REVEALED animations when a living player's role (or Turned card) flips face-up!
       // (Skip players slain this same round or already announced by Holy Water / Cure above.)
@@ -468,6 +495,8 @@ export default function App() {
       nonRevealKeys: nonRevealNotices.map(
         (nr) => `${gs.round}_${nr.playerId}_${nr.toKrampusOnly ? 'k' : 'all'}`
       ),
+      wolfTransformKeys: wolfTransformNotices.map((wt) => `${gs.round}_${wt.playerId}`),
+      hybridKeys: hybridNotices.map((hb) => `${gs.round}_${hb.playerId}`),
     };
   }, [gs]);
 
@@ -506,6 +535,13 @@ export default function App() {
         didWin = (!me.isZombie && me.role === 'krampus') || me.nonStatus === 'nice';
       } else if (w === 'necromancer') {
         didWin = me.role === 'necromancer' || Boolean(me.isZombie);
+      } else if (w === 'hybrid') {
+        didWin = Boolean(me.isHybrid);
+      } else if (w === 'werewolves') {
+        didWin =
+          !me.isZombie &&
+          !me.isHybrid &&
+          (me.role === 'werewolf' || Boolean(me.wolfTransformed));
       } else if (w === 'turned_hunter') {
         didWin = Boolean(me.isTurnedHunter);
       } else if (w === 'vampires') {
@@ -600,6 +636,8 @@ export default function App() {
           onUseFeed={client.useFeed}
           onUseVervainCurse={client.useVervainCurse}
           onUseFruitCake={client.useFruitCake}
+          onUseWolfsbane={client.useWolfsbane}
+          onChooseHybridDeck={client.chooseHybridDeck}
           onRemoveStatusWithHoly={client.removeStatusWithHoly}
           onOpenRules={() => setRulesVisible(true)}
           onLeave={client.leaveRoom}
@@ -622,6 +660,13 @@ export default function App() {
           client.gameState?.myAlive &&
             client.gameState?.myIsKrampus &&
             !client.gameState?.myIsZombie
+        )}
+        isWerewolfDeck={Boolean(
+          client.gameState?.myAlive &&
+            !client.gameState?.myIsZombie &&
+            !client.gameState?.myIsKrampus &&
+            (client.gameState?.myIsTransformedWolf ||
+              (client.gameState?.myIsHybrid && client.gameState?.myHybridDeckChoice === 'wolf'))
         )}
         onFinished={handleFinishPhaseAnim}
       />

@@ -15,6 +15,10 @@ export const NECROMANCER_LETHAL_WOUNDS = 5;
 export const ZOMBIE_LETHAL_WOUNDS = 4;
 export const KRAMPUS_KILL_WOUNDS = 5;
 export const CANDY_CANE_STAKE_WOUNDS = 4;
+export const WEREWOLF_KILL_WOUNDS = 3;
+export const WEREWOLF_HUNTER_KILL_WOUNDS = 4;
+export const HYBRID_KILL_WOUNDS = 5;
+export const HYBRID_HUNTER_KILL_WOUNDS = 6;
 
 export const CARD_DEFS = {
   bait: {
@@ -435,19 +439,23 @@ export const ROLE_DISTRIBUTION = {
   10: { vampires: 2, hunters: 2, humans: 6 },
   11: { vampires: 2, hunters: 2, humans: 7 }, // 1 expansion replaces 1 Human -> 2V, 2H, 6Hum, 1 Exp
   12: { vampires: 2, hunters: 2, humans: 8 }, // 2 expansions replace 2 Humans -> 2V, 2H, 6Hum, 2 Exp
-  13: { vampires: 2, hunters: 2, humans: 9 }, // 3 expansions replace 3 Humans -> 2V, 2H, 6Hum, 1 Rev, 1 Nec, 1 Krm
+  13: { vampires: 2, hunters: 2, humans: 9 }, // 3 expansion slots
+  14: { vampires: 2, hunters: 2, humans: 10 }, // 4 expansion slots
+  15: { vampires: 2, hunters: 2, humans: 11 }, // all expansions (Rev+Nec+Krm+2xWolf)
 };
 
 export function getMaxPlayers(
   revenantEnabled = false,
   necromancerEnabled = false,
-  krampusEnabled = false
+  krampusEnabled = false,
+  werewolfEnabled = false
 ) {
   return (
     MAX_PLAYERS +
     (revenantEnabled ? 1 : 0) +
     (necromancerEnabled ? 1 : 0) +
-    (krampusEnabled ? 1 : 0)
+    (krampusEnabled ? 1 : 0) +
+    (werewolfEnabled ? 2 : 0)
   );
 }
 
@@ -1078,7 +1086,206 @@ export const ALL_CARD_DEFS = {
     storeMode: 'instant',
     allowSelf: false,
   },
+  // Werewolf Expansion cards (20 main-deck additions + 49-card blue Werewolf Deck)
+  full_moon: {
+    id: 'full_moon',
+    name: 'Full Moon',
+    count: 4,
+    timing: 'Instant',
+    order: 1,
+    category: 'Status',
+    accent: '#4C8CE6',
+    badge: '1ST • TRANSFORM',
+    glyph: '🌕',
+    summary: 'Transforms Werewolf Alpha or Wolf Bite holder into a transformed Werewolf!',
+    detail: 'Reveal your Werewolf role or Wolf Bite card. You are now transformed and play from the blue Werewolf deck. Otherwise, nothing happens.',
+    storeMode: 'instant',
+    allowSelf: true,
+  },
+  silver_bullet: {
+    id: 'silver_bullet',
+    name: 'Silver Bullet',
+    count: 6,
+    timing: 'Keep Down',
+    order: 3.5,
+    category: 'Misc',
+    accent: '#B9C7DB',
+    badge: 'KILL WOLF',
+    glyph: '🔫',
+    summary: 'Discard when firing a Revolver to kill a Werewolf (3+ wnd) or Hybrid (5+ wnd).',
+    detail: 'Keep face-down. Discard from in front of you when using a Revolver to kill a Werewolf with 3+ wounds (4+ for Hunter) or Hybrid with 5+ wounds (6+ for Hunter).',
+    storeMode: 'keep_down',
+    allowSelf: false,
+  },
+  wolf_bite: {
+    id: 'wolf_bite',
+    name: 'Wolf Bite',
+    count: 5,
+    timing: 'Keep Down',
+    order: 3,
+    category: 'Status',
+    accent: '#3A74C9',
+    badge: 'WOLF INFECTION',
+    glyph: '🐺',
+    summary: 'Keep face-down: transforms you into a Werewolf on Full Moon! Removed by Cure.',
+    detail: 'If a Full Moon is played on you, reveal this card and play as a Werewolf for the rest of the game. Can be prevented with Wolfsbane or removed with Cure.',
+    storeMode: 'keep_down',
+    allowSelf: false,
+  },
+  wolfsbane: {
+    id: 'wolfsbane',
+    name: 'Wolfsbane',
+    count: 5,
+    timing: 'Keep Down',
+    order: 3,
+    category: 'Defense',
+    accent: '#A882C4',
+    badge: 'BLOCK WOLF BITE',
+    glyph: '🌸',
+    summary: 'Discard to prevent a Wolf Bite OR remove a Wolf Venom from yourself.',
+    detail: 'Keep face-down. Discard to prevent a Wolf Bite played on you OR remove a Wolf Venom from yourself.',
+    storeMode: 'keep_down',
+    allowSelf: true,
+  },
+  eye_for_an_eye: {
+    id: 'eye_for_an_eye',
+    name: 'Eye for an Eye',
+    count: 2,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#E07A3B',
+    badge: '3RD • RETALIATE',
+    glyph: '👁️',
+    summary: 'If you take any wound this round, choose another player to wound.',
+    detail: 'If a wound is played on you by any means this round, choose another living player to take 1 wound.',
+    storeMode: 'instant',
+    allowSelf: true,
+  },
+  heightened_senses: {
+    id: 'heightened_senses',
+    name: 'Heightened Senses',
+    count: 3,
+    timing: 'Instant',
+    order: 1,
+    category: 'Misc',
+    accent: '#4C8CE6',
+    badge: '1ST • REVEAL 1',
+    glyph: '👂',
+    summary: 'Flip 1 of your face-down cards (or your Role card) face-up.',
+    detail: 'Target must flip 1 of their face-down cards face-up (may choose their Role card).',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  loyalty: {
+    id: 'loyalty',
+    name: 'Loyalty',
+    count: 3,
+    timing: 'Keep Down',
+    order: 3,
+    category: 'Defense',
+    accent: '#4A7BC4',
+    badge: 'TAKE WOUND',
+    glyph: '🤝',
+    summary: 'Discard to take 1 wound that would have hit another player.',
+    detail: 'Keep face-down. Discard from in front of you to take an incoming wound played on another living player.',
+    storeMode: 'keep_down',
+    allowSelf: true,
+  },
+  maul: {
+    id: 'maul',
+    name: 'Maul',
+    count: 1,
+    timing: 'Instant',
+    order: 3,
+    category: 'Attack',
+    accent: '#CC1E35',
+    badge: '3RD • +3 WND',
+    glyph: '🐾',
+    summary: 'Target takes 3 Wound tokens.',
+    detail: 'Deals 3 wound tokens (resolves before Stakes).',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  tough_skin: {
+    id: 'tough_skin',
+    name: 'Tough Skin',
+    count: 2,
+    timing: 'Keep Down',
+    order: 3,
+    category: 'Defense',
+    accent: '#5B7EA6',
+    badge: 'BLOCK WOUND',
+    glyph: '🛡️',
+    summary: 'Discard to prevent 1 wound played on you.',
+    detail: 'Keep face-down. Discard from in front of you to prevent 1 wound played on you.',
+    storeMode: 'keep_down',
+    allowSelf: true,
+  },
+  vampiric_scent: {
+    id: 'vampiric_scent',
+    name: 'Vampiric Scent',
+    count: 2,
+    timing: 'Instant',
+    order: 1,
+    category: 'Misc',
+    accent: '#D1455A',
+    badge: '1ST • SHOW WOLVES',
+    glyph: '👃',
+    summary: 'Show your Role card privately to every Werewolf.',
+    detail: 'Target reveals their Role card privately to each Werewolf (Alphas & transformed wolves).',
+    storeMode: 'instant',
+    allowSelf: false,
+  },
+  wolf_venom: {
+    id: 'wolf_venom',
+    name: 'Wolf Venom',
+    count: 2,
+    timing: 'Keep Up',
+    order: 1,
+    category: 'Status',
+    accent: '#9E1E30',
+    badge: 'NO HEAL/DEF',
+    glyph: '🧪',
+    summary: 'You may not heal or play defensive cards until Wolfsbane removes it.',
+    detail: 'Keep in front of you. You may not heal or play defensive cards. Can be removed with Wolfsbane.',
+    storeMode: 'keep_up',
+    allowSelf: false,
+  },
 };
+
+export const WEREWOLF_MAIN_ADDITIONS = {
+  full_moon: 4,
+  silver_bullet: 6,
+  wolf_bite: 5,
+  wolfsbane: 5,
+};
+
+// Exact 49-card Werewolf Deck counts
+export const WEREWOLF_DECK_COUNTS = {
+  claws: 3,
+  cure: 1,
+  dodge: 3,
+  eye_for_an_eye: 2,
+  full_moon: 2,
+  torch: 3,
+  heal: 4,
+  heightened_senses: 3,
+  knocked_out: 2,
+  loyalty: 3,
+  maul: 1,
+  stake: 5,
+  tough_skin: 2,
+  vampiric_scent: 2,
+  wolf_venom: 2,
+  wolf_bite: 4,
+  wound: 7,
+};
+
+export const EXPECTED_WEREWOLF_DECK_TOTAL = Object.values(WEREWOLF_DECK_COUNTS).reduce(
+  (sum, c) => sum + c,
+  0
+); // 49
 
 // Exact 40-card Krampus Deck counts
 export const KRAMPUS_DECK_COUNTS = {
@@ -1180,7 +1387,8 @@ export function getRoleDistribution(
   playerCount,
   revenantEnabled = false,
   necromancerEnabled = false,
-  krampusEnabled = false
+  krampusEnabled = false,
+  werewolfEnabled = false
 ) {
   const base = ROLE_DISTRIBUTION[playerCount];
   if (!base) return null;
@@ -1188,21 +1396,17 @@ export function getRoleDistribution(
   // Rulebook: Revenant and Necromancer cannot be used together in a 3-player game!
   const nec = necromancerEnabled && !(revenantEnabled && playerCount < 4) ? 1 : 0;
   const krm = krampusEnabled ? 1 : 0;
-  // Ensure at least 1 Vamp + 1 Hunter remain even in tiny games with expansions
-  let humans = base.humans - rev - nec - krm;
-  let vampires = base.vampires;
-  let hunters = base.hunters;
-  if (humans < 0) {
-    // At 3P with Krampus + Revenant/Necromancer, drop Hunter/Human gracefully only if needed
-    humans = 0;
-  }
+  // Werewolf rulebook: 1 Werewolf (3–7P), 2 Werewolves (8+P)
+  const wolf = werewolfEnabled ? (playerCount >= 8 ? 2 : 1) : 0;
+  const humans = Math.max(0, base.humans - rev - nec - krm - wolf);
   return {
-    vampires,
-    hunters,
+    vampires: base.vampires,
+    hunters: base.hunters,
     humans,
     revenants: rev,
     necromancers: nec,
     krampus: krm,
+    werewolves: wolf,
   };
 }
 
@@ -1219,13 +1423,25 @@ export function assignSecretRoles(
   playerCount,
   revenantEnabled = false,
   necromancerEnabled = false,
-  krampusEnabled = false
+  krampusEnabled = false,
+  werewolfEnabled = false
 ) {
-  const maxAllowed = getMaxPlayers(revenantEnabled, necromancerEnabled, krampusEnabled);
+  const maxAllowed = getMaxPlayers(
+    revenantEnabled,
+    necromancerEnabled,
+    krampusEnabled,
+    werewolfEnabled
+  );
   if (playerCount < MIN_PLAYERS || playerCount > maxAllowed) {
     throw new Error(`Unsupported player count: ${playerCount}. Bite supports ${MIN_PLAYERS}–${maxAllowed} players with these expansions.`);
   }
-  const dist = getRoleDistribution(playerCount, revenantEnabled, necromancerEnabled, krampusEnabled);
+  const dist = getRoleDistribution(
+    playerCount,
+    revenantEnabled,
+    necromancerEnabled,
+    krampusEnabled,
+    werewolfEnabled
+  );
   if (!dist) {
     throw new Error(`Unsupported player count: ${playerCount}.`);
   }
@@ -1236,6 +1452,7 @@ export function assignSecretRoles(
     ...Array(dist.revenants || 0).fill('revenant'),
     ...Array(dist.necromancers || 0).fill('necromancer'),
     ...Array(dist.krampus || 0).fill('krampus'),
+    ...Array(dist.werewolves || 0).fill('werewolf'),
   ];
   return shuffle(pool);
 }
@@ -1255,7 +1472,11 @@ export function createExactDeck() {
   return shuffle(deck);
 }
 
-export function createMainDeck(revenantEnabled = false, necromancerEnabled = false) {
+export function createMainDeck(
+  revenantEnabled = false,
+  necromancerEnabled = false,
+  werewolfEnabled = false
+) {
   const deck = [];
   for (const def of Object.values(CARD_DEFS)) {
     const extra = revenantEnabled && def.id === 'daylight' ? 4 : 0;
@@ -1271,6 +1492,29 @@ export function createMainDeck(revenantEnabled = false, necromancerEnabled = fal
       deck.push({
         uid: `sigil_${uidCounter++}`,
         cardId: 'sigil',
+      });
+    }
+  }
+  if (werewolfEnabled) {
+    for (const [cardId, count] of Object.entries(WEREWOLF_MAIN_ADDITIONS)) {
+      for (let i = 0; i < count; i++) {
+        deck.push({
+          uid: `${cardId}_${uidCounter++}`,
+          cardId,
+        });
+      }
+    }
+  }
+  return shuffle(deck);
+}
+
+export function createWerewolfDeck() {
+  const deck = [];
+  for (const [cardId, count] of Object.entries(WEREWOLF_DECK_COUNTS)) {
+    for (let i = 0; i < count; i++) {
+      deck.push({
+        uid: `wolf_${cardId}_${uidCounter++}`,
+        cardId,
       });
     }
   }
@@ -1352,14 +1596,39 @@ export function isKrampus(player) {
   return player?.role === 'krampus' && !player?.isZombie;
 }
 
+export function isHybrid(player) {
+  return Boolean(player?.isHybrid && !player?.isZombie);
+}
+
+export function isWolfNow(player) {
+  if (!player || player.isZombie || player.isHybrid || player.role === 'necromancer' || player.role === 'krampus' || player.role === 'revenant') {
+    return false;
+  }
+  return player.role === 'werewolf' || Boolean(player.wolfTransformed);
+}
+
+export function isTransformedWolf(player) {
+  return Boolean(isWolfNow(player) && player.wolfTransformed);
+}
+
+export function getWolfKillWoundThreshold(player) {
+  return player?.role === 'hunter' ? WEREWOLF_HUNTER_KILL_WOUNDS : WEREWOLF_KILL_WOUNDS;
+}
+
+export function getHybridKillWoundThreshold(player) {
+  return player?.role === 'hunter' ? HYBRID_HUNTER_KILL_WOUNDS : HYBRID_KILL_WOUNDS;
+}
+
 export function isTurnedHunter(player) {
-  if (player.isZombie || player.role === 'necromancer' || player.role === 'krampus') return false;
+  if (player.isZombie || player.isHybrid || isWolfNow(player) || player.role === 'necromancer' || player.role === 'krampus') return false;
   return player.role === 'hunter' && (player.turnedCount || 0) > 0;
 }
 
 export function isVampireNow(player) {
   if (
     player.isZombie ||
+    player.isHybrid ||
+    isWolfNow(player) ||
     player.role === 'necromancer' ||
     player.role === 'revenant' ||
     player.role === 'krampus'
@@ -1372,8 +1641,10 @@ export function isVampireNow(player) {
 
 /**
  * Returns the team this player currently belongs to:
- * - 'krampus': Krampus (when alive, Nice players win with Krampus!)
  * - 'necromancer': Necromancer and all Zombies (and Zombie Ghosts!)
+ * - 'hybrid': solo team (must kill ALL players, even other Hybrids!)
+ * - 'werewolves': Werewolf Alphas & Transformed Werewolves
+ * - 'krampus': Krampus (when alive, Nice players win with Krampus!)
  * - 'revenant': Revenant (solo team — wins by dying once, then killing the Remains holder)
  * - 'turned_hunter': solo team (must kill ALL Humans and ALL Vampires!)
  * - 'vampires': Original Vampires (including Cured Original Vampires) and Turned Humans
@@ -1381,6 +1652,8 @@ export function isVampireNow(player) {
  */
 export function getTeamNow(player) {
   if (player.role === 'necromancer' || player.isZombie) return 'necromancer';
+  if (player.isHybrid) return 'hybrid';
+  if (isWolfNow(player)) return 'werewolves';
   if (player.role === 'krampus') return 'krampus';
   if (player.role === 'revenant') return 'revenant';
   if (isTurnedHunter(player)) return 'turned_hunter';
@@ -1390,6 +1663,7 @@ export function getTeamNow(player) {
 
 export function isMortalNow(player) {
   if (player.isZombie || player.role === 'necromancer') return true;
+  if (player.isHybrid || isWolfNow(player)) return false; // Need Silver Bullet+Revolver (or Stake for Hybrid)
   if (player.role === 'krampus') return false; // Killed only by Holy Water at 5+ wounds!
   if (player.role === 'revenant') return !player.revenantRisen;
   if (isTurnedHunter(player)) return false;

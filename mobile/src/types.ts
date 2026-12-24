@@ -1,4 +1,4 @@
-export type Role = 'human' | 'hunter' | 'vampire' | 'revenant' | 'necromancer' | 'krampus';
+export type Role = 'human' | 'hunter' | 'vampire' | 'revenant' | 'necromancer' | 'krampus' | 'werewolf';
 
 export type BiteCardId =
   | 'bait'
@@ -72,7 +72,19 @@ export type BiteCardId =
   | 'ruten'
   | 'silver_bells'
   | 'snowball'
-  | 'spoiled_nog';
+  | 'spoiled_nog'
+  // Werewolf Expansion cards
+  | 'full_moon'
+  | 'silver_bullet'
+  | 'wolf_bite'
+  | 'wolfsbane'
+  | 'eye_for_an_eye'
+  | 'heightened_senses'
+  | 'loyalty'
+  | 'maul'
+  | 'tough_skin'
+  | 'vampiric_scent'
+  | 'wolf_venom';
 
 export type GamePhase =
   | 'lobby'
@@ -109,6 +121,7 @@ export interface RoleDistribution {
   revenants?: number;
   necromancers?: number;
   krampus?: number;
+  werewolves?: number;
 }
 
 export interface PlayerView {
@@ -120,6 +133,10 @@ export interface PlayerView {
   isSelf: boolean;
   isAlly: boolean;
   isKnownNecromancer?: boolean;
+  isWolfAlly?: boolean;
+  isWolf?: boolean;
+  wolfTransformed?: boolean;
+  isHybrid?: boolean;
   connected: boolean;
   alive: boolean;
   isZombie?: boolean;
@@ -177,7 +194,10 @@ export interface ActionPrompt {
     | 'choose_mistletoe_target'
     | 'choose_ruten_target'
     | 'choose_snowball_target'
-    | 'choose_cracker_target';
+    | 'choose_cracker_target'
+    | 'choose_eye_for_an_eye_target'
+    | 'choose_wolfsbane_block'
+    | 'choose_loyalty_target';
   playerId: string;
   actingPlayerId?: string;
   possessedTargetName?: string | null;
@@ -252,6 +272,7 @@ export interface RoundReport {
   curedNotices?: CuredNotice[];
   vampireCheckMessage: string | null;
   zombieCheckMessage?: string | null;
+  wolfCheckMessage?: string | null;
 }
 
 export interface FinalPlayerSummary {
@@ -260,6 +281,8 @@ export interface FinalPlayerSummary {
   crest: string;
   role: Role;
   isZombie?: boolean;
+  wolfTransformed?: boolean;
+  isHybrid?: boolean;
   nonStatus?: 'naughty' | 'nice' | null;
   nonRevealed?: boolean;
   turnedCount: number;
@@ -272,7 +295,7 @@ export interface FinalPlayerSummary {
 }
 
 export interface FinalResults {
-  winner: 'vampires' | 'town' | 'turned_hunter' | 'revenant' | 'necromancer' | 'krampus' | 'draw';
+  winner: 'vampires' | 'town' | 'turned_hunter' | 'revenant' | 'necromancer' | 'krampus' | 'werewolves' | 'hybrid' | 'draw';
   title: string;
   subtitle: string;
   roundsPlayed: number;
@@ -348,6 +371,19 @@ export interface NonRevealNotice {
   toKrampusOnly: boolean;
 }
 
+export interface WolfTransformNotice {
+  playerId: string;
+  playerName: string;
+  crest: string;
+  wasAlpha?: boolean;
+}
+
+export interface HybridNotice {
+  playerId: string;
+  playerName: string;
+  crest: string;
+}
+
 export interface PossessedTargetView {
   id: string;
   name: string;
@@ -372,6 +408,8 @@ export interface GameStateView {
   zombieDeckRemaining?: number;
   krampusEnabled?: boolean;
   krampusDeckRemaining?: number;
+  werewolfEnabled?: boolean;
+  werewolfDeckRemaining?: number;
   daylightActive: boolean;
   roundPeaceCount: number;
   roundHolyWaterReveals: HolyWaterRevealNotice[];
@@ -385,6 +423,8 @@ export interface GameStateView {
   roundDisintegrationNotices?: DisintegrationNotice[];
   roundKrampusNotices?: KrampusNotice[];
   roundNonRevealNotices?: NonRevealNotice[];
+  roundWolfTransformNotices?: WolfTransformNotice[];
+  roundHybridNotices?: HybridNotice[];
   passLeftTargetName: string | null;
   passFromName?: string | null;
   minPlayers: number;
@@ -399,6 +439,11 @@ export interface GameStateView {
   myIsRisenRevenant?: boolean;
   myIsZombie?: boolean;
   myIsKrampus?: boolean;
+  myIsWolf?: boolean;
+  myIsTransformedWolf?: boolean;
+  myIsHybrid?: boolean;
+  myHybridDeckChoice?: 'main' | 'wolf' | 'both' | null;
+  myKnownWolfAllyIds?: string[];
   myNonStatus?: 'naughty' | 'nice' | null;
   myNonRevealed?: boolean;
   myKnownNecromancerId?: string | null;

@@ -6,6 +6,7 @@ export const REVENANT_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/
 export const GHOST_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/ghost_card_back.jpg');
 export const ZOMBIE_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/zombie_card_back.png');
 export const KRAMPUS_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/krampus_card_back.png');
+export const WEREWOLF_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/werewolf_card_back.jpg');
 export const NON_CARD_BACK_IMAGE: ImageSourcePropType = require('../assets/images/non_card_back.jpg');
 export const NON_NICE_IMAGE: ImageSourcePropType = require('../assets/cards/non_nice.png');
 export const NON_NAUGHTY_IMAGE: ImageSourcePropType = require('../assets/cards/non_naughty.png');
@@ -117,6 +118,45 @@ const CARD_IMG_SILVER_BELLS: ImageSourcePropType = require('../assets/cards/silv
 const CARD_IMG_SNOWBALL: ImageSourcePropType = require('../assets/cards/snowball.jpg');
 const CARD_IMG_SPOILED_NOG: ImageSourcePropType = require('../assets/cards/spoiled_nog.png');
 
+// Werewolf Expansion artwork (4 main-deck additions + 49-card royal-blue Werewolf deck)
+const CARD_IMG_FULL_MOON: ImageSourcePropType = require('../assets/cards/full_moon.jpg');
+const CARD_IMG_SILVER_BULLET: ImageSourcePropType = require('../assets/cards/silver_bullet.jpg');
+const CARD_IMG_WOLF_BITE: ImageSourcePropType = require('../assets/cards/wolf_bite.jpg');
+const CARD_IMG_WOLFSBANE: ImageSourcePropType = require('../assets/cards/wolfsbane.jpg');
+
+const CARD_IMG_EYE_FOR_AN_EYE: ImageSourcePropType = require('../assets/cards/eye_for_an_eye.png');
+const CARD_IMG_HEIGHTENED_SENSES: ImageSourcePropType = require('../assets/cards/heightened_senses.png');
+const CARD_IMG_LOYALTY: ImageSourcePropType = require('../assets/cards/loyalty.png');
+const CARD_IMG_MAUL: ImageSourcePropType = require('../assets/cards/maul.png');
+const CARD_IMG_TOUGH_SKIN: ImageSourcePropType = require('../assets/cards/tough_skin.png');
+const CARD_IMG_VAMPIRIC_SCENT: ImageSourcePropType = require('../assets/cards/vampiric_scent.png');
+const CARD_IMG_WOLF_VENOM: ImageSourcePropType = require('../assets/cards/wolf_venom.png');
+
+// Royal-blue Werewolf Deck variants of shared cards
+const CARD_IMG_WOLF_CLAWS: ImageSourcePropType = require('../assets/cards/wolf_claws.png');
+const CARD_IMG_WOLF_CURE: ImageSourcePropType = require('../assets/cards/wolf_cure.png');
+const CARD_IMG_WOLF_DODGE: ImageSourcePropType = require('../assets/cards/wolf_dodge.png');
+const CARD_IMG_WOLF_FULL_MOON: ImageSourcePropType = require('../assets/cards/wolf_full_moon.png');
+const CARD_IMG_WOLF_HEAL: ImageSourcePropType = require('../assets/cards/wolf_heal.png');
+const CARD_IMG_WOLF_KNOCKED_OUT: ImageSourcePropType = require('../assets/cards/wolf_knocked_out.png');
+const CARD_IMG_WOLF_STAKE: ImageSourcePropType = require('../assets/cards/wolf_stake.png');
+const CARD_IMG_WOLF_TORCH: ImageSourcePropType = require('../assets/cards/wolf_torch.png');
+const CARD_IMG_WOLF_WOLF_BITE: ImageSourcePropType = require('../assets/cards/wolf_wolf_bite.png');
+const CARD_IMG_WOLF_WOUND: ImageSourcePropType = require('../assets/cards/wolf_wound.png');
+
+export const WEREWOLF_VARIANT_IMAGES: Partial<Record<BiteCardId, ImageSourcePropType>> = {
+  claws: CARD_IMG_WOLF_CLAWS,
+  cure: CARD_IMG_WOLF_CURE,
+  dodge: CARD_IMG_WOLF_DODGE,
+  full_moon: CARD_IMG_WOLF_FULL_MOON,
+  heal: CARD_IMG_WOLF_HEAL,
+  knocked_out: CARD_IMG_WOLF_KNOCKED_OUT,
+  stake: CARD_IMG_WOLF_STAKE,
+  torch: CARD_IMG_WOLF_TORCH,
+  wolf_bite: CARD_IMG_WOLF_WOLF_BITE,
+  wound: CARD_IMG_WOLF_WOUND,
+};
+
 export const KRAMPUS_VARIANT_IMAGES: Partial<Record<BiteCardId, ImageSourcePropType>> = {
   stake: CARD_IMG_KRM_STAKE,
   torch: CARD_IMG_KRM_TORCH,
@@ -157,6 +197,7 @@ export function getCardImage(
     isGhostDeck?: boolean;
     isZombieDeck?: boolean;
     isKrampusDeck?: boolean;
+    isWerewolfDeck?: boolean;
     cardUid?: string;
   }
 ): ImageSourcePropType | undefined {
@@ -178,6 +219,12 @@ export function getCardImage(
   if (useGhost && GHOST_VARIANT_IMAGES[cardId]) {
     return GHOST_VARIANT_IMAGES[cardId];
   }
+  const useWolf =
+    Boolean(options?.isWerewolfDeck) ||
+    Boolean(options?.cardUid && options.cardUid.startsWith('wolf_'));
+  if (useWolf && WEREWOLF_VARIANT_IMAGES[cardId]) {
+    return WEREWOLF_VARIANT_IMAGES[cardId];
+  }
   const useRev =
     Boolean(options?.isRevenantDeck) ||
     Boolean(options?.cardUid && options.cardUid.startsWith('rev_'));
@@ -193,6 +240,7 @@ const ROLE_IMG_VAMPIRE: ImageSourcePropType = require('../assets/cards/role_vamp
 const ROLE_IMG_REVENANT: ImageSourcePropType = require('../assets/cards/role_revenant.jpg');
 const ROLE_IMG_NECROMANCER: ImageSourcePropType = require('../assets/cards/role_necromancer.jpg');
 const ROLE_IMG_KRAMPUS: ImageSourcePropType = require('../assets/cards/role_krampus.png');
+const ROLE_IMG_WEREWOLF: ImageSourcePropType = require('../assets/cards/role_werewolf.jpg');
 
 export interface CardDef {
   id: BiteCardId;
@@ -1237,6 +1285,172 @@ export const CARD_DEFS: Record<BiteCardId, CardDef> = {
     allowSelf: false,
     fullCardImage: CARD_IMG_SPOILED_NOG,
   },
+  // ---- WEREWOLF EXPANSION CARDS ----
+  full_moon: {
+    id: 'full_moon',
+    name: 'Full Moon',
+    count: 4,
+    timing: 'Instant',
+    orderLabel: '1st',
+    category: 'Status',
+    accent: '#4C8CE6',
+    badge: '1ST • TRANSFORM',
+    glyph: '🌕',
+    summary: 'Transforms Alpha Werewolf or Wolf Bite holder.',
+    detail: 'Reveal your Werewolf role or Wolf Bite card. You are transformed and play from the royal-blue Wolf deck. Same-round Turned + Full Moon creates a Hybrid!',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_FULL_MOON,
+  },
+  silver_bullet: {
+    id: 'silver_bullet',
+    name: 'Silver Bullet',
+    count: 6,
+    timing: 'Keep Down',
+    orderLabel: 'Reaction',
+    category: 'Attack',
+    accent: '#C4D4EB',
+    badge: 'KILL WOLF 3+',
+    glyph: '🔫',
+    summary: 'Discard when firing a Revolver to kill a Werewolf at 3+ wounds.',
+    detail: 'Keep face-down. When resolving a Revolver, discard this to slay a Werewolf at 3+ wounds (4+ Hunter) or a Hybrid at 5+ wounds (6+ Hunter).',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_SILVER_BULLET,
+  },
+  wolf_bite: {
+    id: 'wolf_bite',
+    name: 'Wolf Bite',
+    count: 5,
+    timing: 'Keep Down',
+    orderLabel: 'Status',
+    category: 'Status',
+    accent: '#4C8CE6',
+    badge: 'KEEP DOWN • BITE',
+    glyph: '🐺',
+    summary: 'If Full Moon hits you, transform into a Werewolf.',
+    detail: 'Keep face-down. If a Full Moon is played on you, reveal this card and join the Werewolf pack. Can be removed with a Cure card or blocked by Wolfsbane.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_WOLF_BITE,
+  },
+  wolfsbane: {
+    id: 'wolfsbane',
+    name: 'Wolfsbane',
+    count: 5,
+    timing: 'Keep Down',
+    orderLabel: 'Anytime',
+    category: 'Defense',
+    accent: '#A98CD9',
+    badge: 'BLOCK BITE/VENOM',
+    glyph: '🪻',
+    summary: 'Block Wolf Bite OR remove Wolf Venom from yourself.',
+    detail: 'Keep face-down. Discard to prevent an incoming Wolf Bite (even the same round), or discard anytime to remove a Wolf Venom card.',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_WOLFSBANE,
+  },
+  eye_for_an_eye: {
+    id: 'eye_for_an_eye',
+    name: 'Eye for an Eye',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#4C8CE6',
+    badge: '3RD • RETALIATE',
+    glyph: '⚖️',
+    summary: 'If you take any wound this round, choose another player to wound.',
+    detail: 'If a wound is played on you by any means this round, choose another living player to take 1 wound.',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_EYE_FOR_AN_EYE,
+  },
+  heightened_senses: {
+    id: 'heightened_senses',
+    name: 'Heightened Senses',
+    count: 3,
+    timing: 'Instant',
+    orderLabel: '1st',
+    category: 'Misc',
+    accent: '#4C8CE6',
+    badge: '1ST • REVEAL 1',
+    glyph: '👂',
+    summary: 'Flip 1 of your face-down cards (or your Role card) face-up.',
+    detail: 'Target must flip 1 of their face-down cards face-up (may choose their Role card).',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_HEIGHTENED_SENSES,
+  },
+  loyalty: {
+    id: 'loyalty',
+    name: 'Loyalty',
+    count: 3,
+    timing: 'Keep Down',
+    orderLabel: '3rd',
+    category: 'Defense',
+    accent: '#4C8CE6',
+    badge: 'TAKE WOUND',
+    glyph: '🤝',
+    summary: 'Discard to take 1 wound that would have hit another player.',
+    detail: 'Keep face-down. Discard from in front of you to take an incoming wound played on another living player.',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_LOYALTY,
+  },
+  maul: {
+    id: 'maul',
+    name: 'Maul',
+    count: 1,
+    timing: 'Instant',
+    orderLabel: '3rd',
+    category: 'Attack',
+    accent: '#4C8CE6',
+    badge: '3RD • +3 WND',
+    glyph: '🩸',
+    summary: 'Target takes 3 Wound tokens.',
+    detail: 'A savage Werewolf attack dealing 3 preventable Wound tokens.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_MAUL,
+  },
+  tough_skin: {
+    id: 'tough_skin',
+    name: 'Tough Skin',
+    count: 2,
+    timing: 'Keep Down',
+    orderLabel: 'Reaction',
+    category: 'Defense',
+    accent: '#4C8CE6',
+    badge: 'BLOCK 1 WND',
+    glyph: '🛡️',
+    summary: 'Discard to prevent 1 Wound on you.',
+    detail: 'Keep face-down. Discard to prevent a Wound played on you (even the same round).',
+    allowSelf: true,
+    fullCardImage: CARD_IMG_TOUGH_SKIN,
+  },
+  vampiric_scent: {
+    id: 'vampiric_scent',
+    name: 'Vampiric Scent',
+    count: 2,
+    timing: 'Instant',
+    orderLabel: '1st',
+    category: 'Misc',
+    accent: '#4C8CE6',
+    badge: '1ST • SHOW WOLVES',
+    glyph: '👃',
+    summary: 'Show your Role card privately to every Werewolf.',
+    detail: 'Target reveals their Role card privately to each Werewolf (Alphas & transformed wolves).',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_VAMPIRIC_SCENT,
+  },
+  wolf_venom: {
+    id: 'wolf_venom',
+    name: 'Wolf Venom',
+    count: 2,
+    timing: 'Keep Up',
+    orderLabel: '1st',
+    category: 'Status',
+    accent: '#4C8CE6',
+    badge: 'NO HEAL/DEF',
+    glyph: '🧪',
+    summary: 'You may not heal or play defensive cards until Wolfsbane removes it.',
+    detail: 'Keep in front of you. You may not heal or play defensive cards. Can be removed with Wolfsbane.',
+    allowSelf: false,
+    fullCardImage: CARD_IMG_WOLF_VENOM,
+  },
 };
 
 export const ALL_CARD_IDS: BiteCardId[] = [
@@ -1384,6 +1598,53 @@ export const KRAMPUS_CARD_IDS: BiteCardId[] = [
   'torch',
 ];
 
+export const WEREWOLF_MAIN_IDS: BiteCardId[] = [
+  'full_moon',
+  'silver_bullet',
+  'wolf_bite',
+  'wolfsbane',
+];
+
+export const WEREWOLF_CARD_COUNTS: Partial<Record<BiteCardId, number>> = {
+  claws: 3,
+  cure: 1,
+  dodge: 3,
+  eye_for_an_eye: 2,
+  full_moon: 2,
+  torch: 3,
+  heal: 4,
+  heightened_senses: 3,
+  knocked_out: 2,
+  loyalty: 3,
+  maul: 1,
+  stake: 5,
+  tough_skin: 2,
+  vampiric_scent: 2,
+  wolf_venom: 2,
+  wolf_bite: 4,
+  wound: 7,
+};
+
+export const WEREWOLF_CARD_IDS: BiteCardId[] = [
+  'claws',
+  'cure',
+  'dodge',
+  'eye_for_an_eye',
+  'full_moon',
+  'heal',
+  'heightened_senses',
+  'knocked_out',
+  'loyalty',
+  'maul',
+  'stake',
+  'torch',
+  'tough_skin',
+  'vampiric_scent',
+  'wolf_bite',
+  'wolf_venom',
+  'wound',
+];
+
 export const ROLE_DEFS: Record<Role, RoleDef> = {
   vampire: {
     id: 'vampire',
@@ -1444,6 +1705,16 @@ export const ROLE_DEFS: Record<Role, RoleDef> = {
     tagline: 'Punisher of the Naughty (Expansion)',
     goal: 'Kill all Naughty players! Nice players win with you. Killed only by Holy Water at 5+ wounds.',
     image: ROLE_IMG_KRAMPUS,
+  },
+  werewolf: {
+    id: 'werewolf',
+    name: 'Werewolf',
+    emoji: '🐺',
+    accent: '#4C8CE6',
+    bg: 'rgba(14, 59, 143, 0.48)',
+    tagline: 'Alpha of the Pack (Expansion)',
+    goal: 'Transform under a Full Moon, bite allies into the pack, and slay all non-wolves. Killed by Revolver + Silver Bullet at 3+ wounds.',
+    image: ROLE_IMG_WEREWOLF,
   },
 };
 

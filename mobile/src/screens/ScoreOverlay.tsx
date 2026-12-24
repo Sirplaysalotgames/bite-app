@@ -70,6 +70,11 @@ export function ScoreOverlay({
             <Text style={styles.zombieCheckText}>🧟 {report.zombieCheckMessage}</Text>
           </View>
         )}
+        {!isFinal && report && report.wolfCheckMessage && (
+          <View style={styles.wolfCheckBox}>
+            <Text style={styles.wolfCheckText}>🐺 {report.wolfCheckMessage}</Text>
+          </View>
+        )}
 
         {/* Slain Banner */}
         {!isFinal && report && report.newlyEliminated.length > 0 && (
@@ -131,13 +136,17 @@ export function ScoreOverlay({
               const r = ROLE_DEFS[p.role];
               const roleLabel = p.isZombie
                 ? `Zombie (was ${r.name})`
-                : p.isTurnedHunter
-                  ? 'Turned Hunter (Solo)'
-                  : p.turnedCount > 0
-                    ? 'Turned Vampire'
-                    : p.curedOriginal
-                      ? 'Cured Vampire'
-                      : r.name;
+                : p.isHybrid
+                  ? 'Hybrid (Solo)'
+                  : p.isTurnedHunter
+                    ? 'Turned Hunter (Solo)'
+                    : p.turnedCount > 0
+                      ? 'Turned Vampire'
+                      : p.wolfTransformed && p.role !== 'werewolf'
+                        ? `Werewolf (was ${r.name})`
+                        : p.curedOriginal
+                          ? 'Cured Vampire'
+                          : r.name;
               return (
                 <View
                   key={p.id}
@@ -326,6 +335,22 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.display,
     fontSize: 11,
     color: '#B9E86F',
+    textAlign: 'center',
+    letterSpacing: 0.7,
+    lineHeight: 16,
+  },
+  wolfCheckBox: {
+    backgroundColor: 'rgba(10, 28, 68, 0.78)',
+    borderWidth: 1.3,
+    borderColor: '#4C8CE6',
+    borderRadius: 12,
+    padding: 11,
+    alignItems: 'center',
+  },
+  wolfCheckText: {
+    fontFamily: FONTS.display,
+    fontSize: 11,
+    color: '#98C4FF',
     textAlign: 'center',
     letterSpacing: 0.7,
     lineHeight: 16,

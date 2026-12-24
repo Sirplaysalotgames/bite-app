@@ -14,9 +14,11 @@ export const BOT_NAMES = [
   'Lady Lenore',
   'Victor Moreau',
   'Baron Kramp',
+  'Lord Lupin',
+  'Lady Selene',
 ];
 
-export const BOT_CRESTS = ['🦇', '🍷', '🌹', '🕯️', '🗝️', '🗡️', '🌙', '⚰️', '👑', '🩸', '💀', '❄️'];
+export const BOT_CRESTS = ['🦇', '🍷', '🌹', '🕯️', '🗝️', '🗡️', '🌙', '⚰️', '👑', '🩸', '💀', '❄️', '🐺', '🌕'];
 
 function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)];
@@ -77,6 +79,8 @@ export function getBotKnownAllyIds(bot, room) {
       if (p.nonStatus === 'nice' && (p.nonRevealed || p.nonKnownToKrampus)) {
         ids.add(p.id);
       }
+    } else if (myTeam === 'werewolves' && Array.isArray(bot.knownWolfAllyIds)) {
+      if (bot.knownWolfAllyIds.includes(p.id)) ids.add(p.id);
     }
   }
   return ids;
@@ -121,6 +125,9 @@ export function chooseBotPlayAssignments(bot, room) {
       card.cardId === 'cross' ||
       card.cardId === 'padding' ||
       card.cardId === 'mist_form' ||
+      card.cardId === 'tough_skin' ||
+      card.cardId === 'loyalty' ||
+      card.cardId === 'wolfsbane' ||
       card.cardId === 'vervain' ||
       card.cardId === 'daylight' ||
       card.cardId === 'feed' ||
@@ -235,6 +242,18 @@ export function chooseBotPromptAnswer(prompt, player, room) {
     const opts = prompt.options || [];
     const pick = opts.find((o) => !allyIds.has(o.uid)) || opts[0];
     return pick ? { targetId: pick.uid } : { skip: true };
+  }
+  if (prompt.type === 'choose_eye_for_an_eye_target') {
+    const pool = enemyOthers.length ? enemyOthers : others;
+    return pool[0] ? { targetId: pickRandom(pool).id } : { skip: true };
+  }
+  if (prompt.type === 'choose_wolfsbane_block') {
+    return prompt.options?.[0] ? { cardUid: prompt.options[0].uid } : { skip: true };
+  }
+  if (prompt.type === 'choose_loyalty_target') {
+    const opts = prompt.options || [];
+    const allyOpt = opts.find((o) => allyIds.has(o.uid));
+    return allyOpt ? { targetId: allyOpt.uid } : { skip: true };
   }
 
   if (prompt.type === 'choose_feed_save') {

@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ALL_CARD_IDS, CARD_DEFS, GHOST_CARD_COUNTS, GHOST_CARD_IDS, KRAMPUS_CARD_COUNTS, KRAMPUS_CARD_IDS, NON_NAUGHTY_IMAGE, NON_NICE_IMAGE, REVENANT_CARD_IDS, ROLE_DEFS, ROLE_TABLE, ZOMBIE_CARD_COUNTS, ZOMBIE_CARD_IDS } from '../cards';
+import { ALL_CARD_IDS, CARD_DEFS, GHOST_CARD_COUNTS, GHOST_CARD_IDS, KRAMPUS_CARD_COUNTS, KRAMPUS_CARD_IDS, NON_NAUGHTY_IMAGE, NON_NICE_IMAGE, REVENANT_CARD_IDS, ROLE_DEFS, ROLE_TABLE, WEREWOLF_CARD_COUNTS, WEREWOLF_CARD_IDS, WEREWOLF_MAIN_IDS, ZOMBIE_CARD_COUNTS, ZOMBIE_CARD_IDS } from '../cards';
 import { COLORS, FONTS } from '../theme';
 import { GameCard } from './GameCard';
 
@@ -19,7 +19,7 @@ interface RulesModalProps {
   onClose: () => void;
 }
 
-type CodexTab = 'base' | 'revenant' | 'ghost' | 'necromancer' | 'krampus';
+type CodexTab = 'base' | 'revenant' | 'ghost' | 'necromancer' | 'krampus' | 'werewolf';
 
 export function RulesModal({ visible, onClose }: RulesModalProps) {
   const insets = useSafeAreaInsets();
@@ -48,7 +48,9 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
                       ? 'Optional Expansion • 35-Card Ghost Deck'
                       : tab === 'necromancer'
                         ? 'Optional Expansion • 28-Card Zombie Deck'
-                        : 'Optional Expansion • 40-Card Krampus Deck'}
+                        : tab === 'krampus'
+                          ? 'Optional Expansion • 40-Card Krampus Deck'
+                          : 'Optional Expansion • 49-Card Werewolf Deck'}
               </Text>
             </View>
             <Pressable onPress={onClose} style={styles.closeBtn}>
@@ -98,6 +100,14 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
               >
                 <Text numberOfLines={1} style={[styles.tabText, tab === 'krampus' && { color: '#FF8A94' }]}>
                   KRAMPUS
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => switchTab('werewolf')}
+                style={[styles.tabBtn, tab === 'werewolf' && styles.tabBtnWolfActive]}
+              >
+                <Text numberOfLines={1} style={[styles.tabText, tab === 'werewolf' && { color: '#7FB6FF' }]}>
+                  WEREWOLF
                 </Text>
               </Pressable>
             </View>
@@ -411,6 +421,72 @@ export function RulesModal({ visible, onClose }: RulesModalProps) {
             })}
               </>
             )}
+            {tab === 'werewolf' && (
+              <>
+            <Text style={styles.sectionLabel}>
+              WEREWOLF EXPANSION (OPTIONAL)
+            </Text>
+            <View style={[styles.roleRow, { backgroundColor: ROLE_DEFS.werewolf.bg, borderColor: ROLE_DEFS.werewolf.accent }]}>
+              {ROLE_DEFS.werewolf.image && (
+                <View style={[styles.roleCardWrap, { borderColor: ROLE_DEFS.werewolf.accent }]}>
+                  <Image source={ROLE_DEFS.werewolf.image} style={styles.roleCardImg} resizeMode="contain" />
+                </View>
+              )}
+              <View style={styles.cardMeta}>
+                <Text style={[styles.roleName, { color: '#7FB6FF' }]}>{ROLE_DEFS.werewolf.name}</Text>
+                <Text style={styles.cardDetail}>{ROLE_DEFS.werewolf.goal}</Text>
+              </View>
+            </View>
+            <View style={[styles.howBox, { borderColor: 'rgba(76, 140, 230, 0.5)', backgroundColor: 'rgba(14, 46, 108, 0.28)' }]}>
+              <Text style={styles.howBody}>
+                • Adds <Text style={styles.gold}>+2 max players</Text> (up to 15 with all expansions). Replaces <Text style={styles.gold}>1 Human</Text> in 3–7P, <Text style={styles.gold}>2 Humans</Text> in 8+P with Alpha Werewolves.{'\n'}
+                • <Text style={styles.gold}>Transformation &amp; Wolf Check:</Text> Alphas or <Text style={styles.gold}>Wolf Bite</Text> holders transform when hit by <Text style={styles.gold}>Full Moon</Text> (or Krampus <Text style={styles.gold}>Silver Bells</Text>). Transformed wolves play from the royal-blue <Text style={styles.gold}>49-card Wolf Deck</Text> (2+ wolves pass 2 left in the Wolf ring; 1 wolf keeps 2 of 3).{'\n'}
+                • <Text style={styles.gold}>Killing Werewolves:</Text> Takes <Text style={styles.gold}>Revolver + Silver Bullet</Text> at <Text style={styles.gold}>3+ wounds</Text> (4+ Hunter), or Krampus <Text style={styles.gold}>Silver Bells</Text> at 4+ wounds.{'\n'}
+                • <Text style={styles.gold}>Hybrids:</Text> Vampire <Text style={styles.gold}>Turned</Text> + <Text style={styles.gold}>Full Moon</Text> in the <Text style={styles.gold}>same round</Text> creates a solo Hybrid! Choose Main / Wolf / Both (2+1) each round. Killed by <Text style={styles.gold}>Stake</Text> OR <Text style={styles.gold}>Revolver + Silver Bullet</Text> at <Text style={styles.gold}>5+ wounds</Text> (6+ Hunter).
+              </Text>
+            </View>
+            <Text style={[styles.sectionLabel, { marginTop: 4 }]}>MAIN DECK ADDITIONS (20 CARDS)</Text>
+            {WEREWOLF_MAIN_IDS.map((id) => {
+              const def = CARD_DEFS[id];
+              return (
+                <View key={`wolf_main_${id}`} style={[styles.cardRow, { borderColor: 'rgba(196, 35, 54, 0.4)' }]}>
+                  <GameCard cardId={id} size="mini" />
+                  <View style={styles.cardMeta}>
+                    <View style={styles.cardNameRow}>
+                      <Text style={styles.cardName}>
+                        {def.name} <Text style={styles.countTag}>×{def.count}</Text>
+                      </Text>
+                      <Text style={[styles.cardBadge, { borderColor: def.accent, color: def.accent }]}>
+                        {def.timing}
+                      </Text>
+                    </View>
+                    <Text style={styles.cardDetail}>{def.detail}</Text>
+                  </View>
+                </View>
+              );
+            })}
+            <Text style={[styles.sectionLabel, { marginTop: 6 }]}>WEREWOLF DECK (49 CARDS)</Text>
+            {WEREWOLF_CARD_IDS.map((id) => {
+              const def = CARD_DEFS[id];
+              return (
+                <View key={`wolf_codex_${id}`} style={[styles.cardRow, { borderColor: 'rgba(76, 140, 230, 0.35)' }]}>
+                  <GameCard cardId={id} size="mini" isWerewolfDeck />
+                  <View style={styles.cardMeta}>
+                    <View style={styles.cardNameRow}>
+                      <Text style={styles.cardName}>
+                        {def.name} <Text style={styles.countTag}>×{WEREWOLF_CARD_COUNTS[id] || 1}</Text>
+                      </Text>
+                      <Text style={[styles.cardBadge, { borderColor: '#4C8CE6', color: '#7FB6FF' }]}>
+                        {def.timing}
+                      </Text>
+                    </View>
+                    <Text style={styles.cardDetail}>{def.detail}</Text>
+                  </View>
+                </View>
+              );
+            })}
+              </>
+            )}
           </ScrollView>
 
           <Pressable onPress={onClose} style={styles.doneBtn}>
@@ -506,6 +582,10 @@ const styles = StyleSheet.create({
   tabBtnKrampusActive: {
     borderColor: '#CC2936',
     backgroundColor: 'rgba(12, 54, 28, 0.72)',
+  },
+  tabBtnWolfActive: {
+    borderColor: '#4C8CE6',
+    backgroundColor: 'rgba(14, 46, 108, 0.72)',
   },
   tabText: {
     fontFamily: FONTS.display,

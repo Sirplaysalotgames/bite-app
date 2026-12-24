@@ -15,6 +15,7 @@ import {
   GHOST_CARD_BACK_IMAGE,
   KRAMPUS_CARD_BACK_IMAGE,
   REVENANT_CARD_BACK_IMAGE,
+  WEREWOLF_CARD_BACK_IMAGE,
   ZOMBIE_CARD_BACK_IMAGE,
 } from '../cards';
 import { COLORS, FONTS, SHADOWS } from '../theme';
@@ -29,6 +30,7 @@ interface GameCardProps {
   isGhostDeck?: boolean;
   isZombieDeck?: boolean;
   isKrampusDeck?: boolean;
+  isWerewolfDeck?: boolean;
   size?: 'hand' | 'mini';
   faceDown?: boolean;
   selected?: boolean;
@@ -50,6 +52,7 @@ export function GameCard({
   isGhostDeck = false,
   isZombieDeck = false,
   isKrampusDeck = false,
+  isWerewolfDeck = false,
   size = 'hand',
   faceDown = false,
   selected = false,
@@ -63,6 +66,7 @@ export function GameCard({
     isGhostDeck,
     isZombieDeck,
     isKrampusDeck,
+    isWerewolfDeck,
     cardUid,
   });
   const backImg = isGhostDeck
@@ -71,9 +75,11 @@ export function GameCard({
       ? KRAMPUS_CARD_BACK_IMAGE
       : isZombieDeck
         ? ZOMBIE_CARD_BACK_IMAGE
-        : isRevenantDeck
-          ? REVENANT_CARD_BACK_IMAGE
-          : CARD_BACK_IMAGE;
+        : isWerewolfDeck
+          ? WEREWOLF_CARD_BACK_IMAGE
+          : isRevenantDeck
+            ? REVENANT_CARD_BACK_IMAGE
+            : CARD_BACK_IMAGE;
   const dims = SIZE_MAP[size];
   const isMini = size === 'mini';
 
@@ -126,9 +132,11 @@ export function GameCard({
                   ? '#063318'
                   : isZombieDeck
                     ? '#000000'
-                    : isRevenantDeck
-                      ? '#023401'
-                      : '#3A0308',
+                    : isWerewolfDeck
+                      ? '#071A40'
+                      : isRevenantDeck
+                        ? '#023401'
+                        : '#3A0308',
             },
           ]}
         >

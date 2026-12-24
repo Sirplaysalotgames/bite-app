@@ -117,6 +117,8 @@ export function TableInspectorModal({
                     styles.playerCard,
                     !p.alive && styles.playerDead,
                     p.isZombie && p.alive && { borderColor: '#8CB84A' },
+                    p.isHybrid && p.alive && { borderColor: '#B96CE6' },
+                    p.wolfTransformed && !p.isHybrid && p.alive && { borderColor: '#4C8CE6' },
                     p.isKnownNecromancer && !p.isSelf && { borderColor: '#D98E2B' },
                   ]}
                 >
@@ -127,11 +129,24 @@ export function TableInspectorModal({
                         {p.name}
                         {p.isSelf ? ' (You)' : ''}
                         {p.isZombie && p.alive ? ' — ZOMBIE' : ''}
+                        {p.isHybrid && p.alive ? ' — HYBRID' : p.wolfTransformed && p.alive ? ' — WEREWOLF' : ''}
                         {!p.alive ? (p.isGhost ? ' — GHOST' : ' — SLAIN') : ''}
                       </Text>
                       {p.isZombie && p.alive ? (
                         <Text style={[styles.roleNote, { color: '#8CB84A' }]}>
                           Zombie (Necromancer Team • 4 wounds to kill)
+                        </Text>
+                      ) : p.isHybrid && p.alive ? (
+                        <Text style={[styles.roleNote, { color: '#D89CFF' }]}>
+                          🦇🐺 Hybrid (Solo Team • 5 wounds + Stake or Silver Bullet)
+                        </Text>
+                      ) : p.wolfTransformed && p.alive ? (
+                        <Text style={[styles.roleNote, { color: '#7FB6FF' }]}>
+                          🐺 Transformed Werewolf (Revolver + Silver Bullet at 3+ wounds)
+                        </Text>
+                      ) : p.isWolfAlly && !p.isSelf && p.alive ? (
+                        <Text style={[styles.roleNote, { color: '#7FB6FF' }]}>
+                          🐺 Werewolf Pack Ally
                         </Text>
                       ) : p.isKnownNecromancer && !p.isSelf ? (
                         <Text style={[styles.roleNote, { color: '#F0B65E' }]}>
