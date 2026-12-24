@@ -209,7 +209,7 @@ export function checkWinCondition(players, { revenantWon = false } = {}) {
 
   // Krampus Expansion rule: While Krampus is alive, ALL other objectives are VOID (except Revenant)!
   // Krampus and all Nice players win when all Naughty players are dead.
-  const krampusAlive = living.some((p) => p.role === 'krampus');
+  const krampusAlive = living.some((p) => p.role === 'krampus' && !p.isZombie);
   if (krampusAlive) {
     const livingNaughty = nonRevLiving.filter(
       (p) => p.role !== 'krampus' && p.nonStatus === 'naughty'

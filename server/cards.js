@@ -1349,7 +1349,7 @@ export function isZombie(player) {
 }
 
 export function isKrampus(player) {
-  return player?.role === 'krampus';
+  return player?.role === 'krampus' && !player?.isZombie;
 }
 
 export function isTurnedHunter(player) {
@@ -1380,8 +1380,8 @@ export function isVampireNow(player) {
  * - 'town': Humans and non-Turned Hunters
  */
 export function getTeamNow(player) {
-  if (player.role === 'krampus') return 'krampus';
   if (player.role === 'necromancer' || player.isZombie) return 'necromancer';
+  if (player.role === 'krampus') return 'krampus';
   if (player.role === 'revenant') return 'revenant';
   if (isTurnedHunter(player)) return 'turned_hunter';
   if (player.role === 'vampire' || (player.turnedCount || 0) > 0) return 'vampires';
@@ -1389,8 +1389,8 @@ export function getTeamNow(player) {
 }
 
 export function isMortalNow(player) {
-  if (player.role === 'krampus') return false; // Killed only by Holy Water at 5+ wounds!
   if (player.isZombie || player.role === 'necromancer') return true;
+  if (player.role === 'krampus') return false; // Killed only by Holy Water at 5+ wounds!
   if (player.role === 'revenant') return !player.revenantRisen;
   if (isTurnedHunter(player)) return false;
   if (player.role === 'human' || player.role === 'hunter') {

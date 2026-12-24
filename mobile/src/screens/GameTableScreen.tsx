@@ -329,10 +329,10 @@ export function GameTableScreen({
           <Text style={styles.brandText}>BITE</Text>
           <Text style={styles.roundText}>
             RD {gameState.round} • {livingCount} ALIVE •{' '}
-            {gameState.myIsKrampus
-              ? `${gameState.krampusDeckRemaining ?? 0} KRM DECK`
-              : gameState.myIsZombie
-                ? `${gameState.zombieDeckRemaining ?? 0} ZMB DECK`
+            {gameState.myIsZombie
+              ? `${gameState.zombieDeckRemaining ?? 0} ZMB DECK`
+              : gameState.myIsKrampus
+                ? `${gameState.krampusDeckRemaining ?? 0} KRM DECK`
                 : gameState.myIsRisenRevenant
                   ? `${gameState.revenantDeckRemaining ?? 0} REV DECK`
                   : `${gameState.deckRemaining} IN DECK`}
@@ -614,10 +614,10 @@ export function GameTableScreen({
                 <Text style={styles.lockedText}>
                   {isGhostPlayer
                     ? `Ghost card picked (${sealedCount}/${livingCount}) — waiting...`
-                    : gameState.myIsKrampus
-                      ? `1st Krampus card picked (${sealedCount}/${livingCount}) — waiting...`
-                      : gameState.myIsZombie
-                        ? `1st Zombie card picked (${sealedCount}/${livingCount}) — waiting...`
+                    : gameState.myIsZombie
+                      ? `1st Zombie card picked (${sealedCount}/${livingCount}) — waiting...`
+                      : gameState.myIsKrampus
+                        ? `1st Krampus card picked (${sealedCount}/${livingCount}) — waiting...`
                         : gameState.myIsRisenRevenant
                           ? `1st card picked (${sealedCount}/${livingCount}) — waiting to pick 2nd...`
                           : `1st card picked (${sealedCount}/${livingCount}) — waiting to pass Left...`}
@@ -630,10 +630,10 @@ export function GameTableScreen({
               <Text style={styles.promptText}>
                 {isGhostPlayer
                   ? 'GHOST DRAFT: Pick 1 of 2 Ghost cards to play (2nd discarded, no passing)'
-                  : gameState.myIsKrampus
-                    ? 'KRAMPUS DRAFT 1/2: Pick 1 of 3 Krampus cards (no passing — you keep 2 of 3)'
-                    : gameState.myIsZombie
-                      ? 'ZOMBIE DRAFT 1/2: Pick 1 of 3 Zombie cards (no passing — you keep 2 of 3)'
+                  : gameState.myIsZombie
+                    ? 'ZOMBIE DRAFT 1/2: Pick 1 of 3 Zombie cards (no passing — you keep 2 of 3)'
+                    : gameState.myIsKrampus
+                      ? 'KRAMPUS DRAFT 1/2: Pick 1 of 3 Krampus cards (no passing — you keep 2 of 3)'
                       : gameState.myIsRisenRevenant
                         ? 'REVENANT DRAFT 1/2: Pick 1 of 3 cards (no passing — you keep the other 2)'
                         : `SELECTION 1/2: Keep 1 of 3 cards, pass 2 Left ← to ${gameState.passLeftTargetName || 'neighbor'}`}
@@ -659,10 +659,10 @@ export function GameTableScreen({
               </View>
             ) : (
               <Text style={styles.promptText}>
-                {gameState.myIsKrampus
-                  ? 'KRAMPUS DRAFT 2/2: Pick 1 of your remaining 2 cards (3rd discarded)'
-                  : gameState.myIsZombie
-                    ? 'ZOMBIE DRAFT 2/2: Pick 1 of your remaining 2 cards (3rd discarded)'
+                {gameState.myIsZombie
+                  ? 'ZOMBIE DRAFT 2/2: Pick 1 of your remaining 2 cards (3rd discarded)'
+                  : gameState.myIsKrampus
+                    ? 'KRAMPUS DRAFT 2/2: Pick 1 of your remaining 2 cards (3rd discarded)'
                     : gameState.myIsRisenRevenant
                       ? 'REVENANT DRAFT 2/2: Pick 1 of your remaining 2 cards (3rd discarded)'
                       : 'SELECTION 2/2: Keep 1 of 2 passed cards (last card discarded)'}

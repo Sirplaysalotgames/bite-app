@@ -1839,6 +1839,48 @@ assert.equal(ph.turnedCount, 0, 'Removing Bite prevented being Turned this round
   gmK4.beginResolutionPipeline(r4);
   assert.equal(r4.phase, 'game_over');
   assert.equal(r4.finalResults.winner, 'krampus', 'Krampus & Nice win when all Naughty players die!');
+
+  // Krampus + Necromancer + Ghost: other players can still turn Vampire while Krampus lives;
+  // Krampus cannot turn Vampire, CAN become a Zombie (switches to Zombie deck & Necromancer team),
+  // and CAN become a Ghost when slain!
+  const gmCombo = new GameManager(() => {});
+  const { room: rc, playerId: hc } = gmCombo.createRoom({ hostName: 'Krm', crest: '🎅' });
+  gmCombo.joinRoom({ code: rc.code, name: 'Nec', crest: '💀' });
+  gmCombo.joinRoom({ code: rc.code, name: 'Hum', crest: '🕯️' });
+  gmCombo.joinRoom({ code: rc.code, name: 'Vmp', crest: '🦇' });
+  assert.ok(gmCombo.setExpansion(rc.code, hc, { krampusEnabled: true, necromancerEnabled: true, ghostEnabled: true }).ok);
+  assert.ok(gmCombo.startGame(rc.code, hc).ok);
+  const [ck, cn, ch, cv] = rc.players;
+  ck.role = 'krampus'; ck.roleRevealed = true; ck.isZombie = false; ck.alive = true; ck.wounds = 0; ck.biteTokens = 1; ck.nonStatus = null;
+  cn.role = 'necromancer'; cn.isZombie = false; cn.alive = true; cn.wounds = 0; cn.nonStatus = 'naughty';
+  ch.role = 'human'; ch.isZombie = false; ch.alive = true; ch.wounds = 0; ch.biteTokens = 1; ch.nonStatus = 'naughty';
+  cv.role = 'vampire'; cv.isZombie = false; cv.alive = true; cv.wounds = 0; cv.nonStatus = 'nice';
+
+  // Human CAN turn Vampire while Krampus is alive; Krampus CANNOT turn Vampire!
+  rc.roundPasses = [
+    { senderId: cv.id, cardUid: 'trn_ch', cardId: 'turned', targetId: ch.id },
+    { senderId: cv.id, cardUid: 'trn_ck', cardId: 'turned', targetId: ck.id },
+  ];
+  gmCombo.beginResolutionPipeline(rc);
+  assert.equal(ch.turnedCount, 1, 'Other players can still be turned into Vampires while Krampus is alive');
+  assert.equal(ck.turnedCount, 0, 'Krampus cannot be turned into a Vampire');
+
+  // Krampus dying with Sigil (and Necromancer alive) becomes a ZOMBIE!
+  ck.wounds = 5;
+  ck.keepUp = [{ uid: 'sigil_ck', cardId: 'sigil' }];
+  rc.roundPasses = [{ senderId: ch.id, cardUid: 'hw_ckz', cardId: 'holy_water', targetId: ck.id }];
+  gmCombo.beginResolutionPipeline(rc);
+  assert.equal(ck.isZombie, true, 'Krampus can become a Zombie via Sigil when Necromancer is alive');
+  assert.equal(ck.alive, true, 'Zombie Krampus rises alive');
+  assert.equal(ck.knownNecromancerId, cn.id, 'Zombie Krampus knows the Necromancer');
+  assert.ok(gmCombo.drawForPlayer(rc, ck).uid.startsWith('zmb_'), 'Zombie Krampus draws from the black Zombie deck');
+
+  // Slain Krampus becomes a Ghost when Ghost Expansion is enabled!
+  ck.isZombie = false; ck.wounds = 5; ck.keepUp = [];
+  rc.roundPasses = [{ senderId: ch.id, cardUid: 'hw_ckg', cardId: 'holy_water', targetId: ck.id }];
+  gmCombo.beginResolutionPipeline(rc);
+  assert.equal(ck.alive, false);
+  assert.equal(ck.isGhost, true, 'Slain Krampus becomes a Ghost when Ghost Expansion is active');
 }
 
 console.log('✓ All Official Bite Rulebook tests passed!');

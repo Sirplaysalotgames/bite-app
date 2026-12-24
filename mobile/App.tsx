@@ -503,7 +503,7 @@ export default function App() {
       if (w === 'revenant') {
         didWin = me.role === 'revenant';
       } else if (w === 'krampus') {
-        didWin = me.role === 'krampus' || me.nonStatus === 'nice';
+        didWin = (!me.isZombie && me.role === 'krampus') || me.nonStatus === 'nice';
       } else if (w === 'necromancer') {
         didWin = me.role === 'necromancer' || Boolean(me.isZombie);
       } else if (w === 'turned_hunter') {
@@ -618,7 +618,11 @@ export default function App() {
             !client.gameState?.myAlive
         )}
         isZombieDeck={Boolean(client.gameState?.myAlive && client.gameState?.myIsZombie)}
-        isKrampusDeck={Boolean(client.gameState?.myAlive && client.gameState?.myIsKrampus)}
+        isKrampusDeck={Boolean(
+          client.gameState?.myAlive &&
+            client.gameState?.myIsKrampus &&
+            !client.gameState?.myIsZombie
+        )}
         onFinished={handleFinishPhaseAnim}
       />
 

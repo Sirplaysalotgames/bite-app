@@ -406,14 +406,14 @@ export class GameManager {
   }
 
   drawForPlayer(room, player) {
+    // Zombies draw from the black Zombie Deck! (Even if originally Krampus!)
+    if (isZombie(player)) {
+      return this.drawOneZombie(room);
+    }
+
     // Krampus draws from the Krampus Deck!
     if (isKrampus(player)) {
       return this.drawOneKrampus(room);
-    }
-
-    // Zombies draw from the black Zombie Deck!
-    if (isZombie(player)) {
-      return this.drawOneZombie(room);
     }
 
     // Risen Revenant draws from the Revenant Deck (handles immediate Reburial!)
@@ -3559,7 +3559,6 @@ export class GameManager {
         necroAliveBefore &&
         p.role !== 'necromancer' &&
         p.role !== 'revenant' &&
-        p.role !== 'krampus' &&
         !p.isZombie;
 
       if (infectedOut || (died && hasSigil && canRiseAsZombie)) {
